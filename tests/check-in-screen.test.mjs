@@ -113,6 +113,22 @@ test('a submitted day shows no correct choice until the server sends that reveal
   assert.match(textOf(published), /Server explanation/);
 });
 
+test('reopened day 21 offers its explanation on submission in both languages', () => {
+  const day = CHECK_IN_DAYS[20];
+  const reveal = { ...sampleReveal, letter: 'B' };
+  for (const en of [false, true]) {
+    const panel = document.createElement('article');
+    renderQuestion(panel, { day, en, submitted: false });
+    assert.match(textOf(panel), en ? /Submit your choice to see the correct answer/ : /提交答案後，即可查看正確答案/);
+    assert.equal(findChoice(panel, reveal.letter).classList.contains('is-answer'), false);
+
+    renderQuestion(panel, { day, en, submitted: true, savedChoice: 'A', revealed: true, reveal });
+    assert.ok(textOf(panel).includes(en ? reveal.exp_en : reveal.exp_zh));
+    assert.equal(findChoice(panel, reveal.letter).classList.contains('is-answer'), true);
+    assert.doesNotMatch(textOf(panel), /翌日|tomorrow/i);
+  }
+});
+
 test('all 21 questions retain the bilingual bank text and reference links', () => {
   for (const day of CHECK_IN_DAYS) {
     for (const en of [false, true]) {

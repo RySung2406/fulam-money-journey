@@ -84,20 +84,21 @@ export function renderQuestion(container, { day, en, choice, locked, revealed, r
   const note = en ? day.noteEn : day.noteZh;
   if (note) container.append(node('p', 'check-in-note', note));
   if (!revealed || !reveal) {
+    const immediateReveal = day.n === 1 || day.n === 21;
     container.append(node('p', 'check-in-waiting', submitted
       ? (en
-        ? (day.n === 1
-          ? 'Submitted. The correct answer and explanation appear on this page after you submit.'
+        ? (immediateReveal
+          ? 'Your answer has been saved. Reload the page to view the explanation.'
           : 'Submitted. The correct answer and explanation are published at 6:00am Hong Kong time tomorrow.')
-        : (day.n === 1
-          ? '答案已提交。正確答案及解釋會在這頁顯示。'
+        : (immediateReveal
+          ? '你的答案已儲存。請重新整理頁面查看解說。'
           : '答案已提交。正確答案及解釋於翌日早上 6 時公布。'))
       : (en
-        ? (day.n === 1
-          ? 'Choose one answer, then submit it. The explanation appears after you submit.'
+        ? (immediateReveal
+          ? 'Submit your choice to see the correct answer and explanation.'
           : 'Choose one answer, then submit it. The correct answer is published at 6:00am Hong Kong time tomorrow.')
-        : (day.n === 1
-          ? '選擇一個答案，然後提交。解釋會在提交後顯示。'
+        : (immediateReveal
+          ? '選擇並提交答案後，即可查看正確答案及解說。'
           : '選擇一個答案，然後提交。正確答案於翌日早上 6 時公布。'))));
     return;
   }
@@ -106,9 +107,9 @@ export function renderQuestion(container, { day, en, choice, locked, revealed, r
   const source = node('p', 'check-in-reveal-source');
   source.append(document.createTextNode(en ? 'Official reference: ' : '官方參考：'), link(reveal.src_url, en ? reveal.src_en : reveal.src_zh));
   const box = node('section', 'check-in-reveal');
-  box.setAttribute('aria-label', en ? 'Answer reveal' : '翌日揭曉答案');
+  box.setAttribute('aria-label', en ? 'Answer reveal' : '答案及解說');
   box.append(
-    node('p', 'check-in-reveal-badge', en ? 'Answer revealed' : '翌日揭曉 · 答案'),
+    node('p', 'check-in-reveal-badge', en ? 'Answer revealed' : '答案揭曉'),
     ...(savedChoice ? [node('p', 'check-in-reveal-yours', en ? `Your choice: ${savedChoice}` : `你的選擇：${savedChoice}`)] : []),
     node('p', 'check-in-answer', en ? `Correct choice: ${reveal.letter}. ${answerText}` : `正確選項：${reveal.letter} ${answerText}`),
     node('p', 'check-in-reveal-exp', en ? reveal.exp_en : reveal.exp_zh),

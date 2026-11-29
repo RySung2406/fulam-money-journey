@@ -7,7 +7,7 @@ window.FuLamI18n.register({
  '第 1 日和第 2 日已經開放。第 3 至 21 日在對應日期早上 6 時開放，直至 11 月 28 日；已開放的日子可隨時補做（香港時間）。點選日曆上已開放的日子，或按「開始打卡」，即可進入該日題目並選擇答案。第 1 日答案只向已完成的同學公布。':'Days 1 and 2 are open. Days 3 to 21 each open at 6:00am Hong Kong time on their own date, through 28 November. Open days stay available for make-up. Tap an open day on the calendar, or press Start check-in, to open that day’s question and choose an answer. Day 1’s answer is shown only to people who have completed it.',
  '第 1 日和第 2 日已經開放。第 3 至 21 日在對應日期早上 6 時開放，直至 11 月 28 日；已開放的日子可隨時補做（香港時間）。點選日曆上已開放的日子，或按「開始打卡」，即可進入該日題目並選擇答案。正確答案只在進入該日後，向已完成的同學顯示。':'Days 1 and 2 are open. Days 3 to 21 each open at 6:00am Hong Kong time on their own date, through 28 November. Open days stay available for make-up. Tap an open day on the calendar, or press Start check-in, to open that day’s question and choose an answer. Correct answers appear only after you open that day, and only if you have completed it.',
  '點選已開放的日子打卡；可隨時補做。每日 06:00 開放（香港時間）。':'Tap an open day to check in; make-ups are allowed. Days open at 06:00 Hong Kong time.','開始打卡':'Start check-in','提交答案':'Submit answer','請先選擇答案':'Choose an answer first','查看題目':'View question','返回日曆':'Back to calendar','← 返回日曆':'← Back to calendar',
- '翌日揭曉 · 答案':'Answer revealed','翌日揭曉答案':'Answer reveal','請先選擇一個答案。':'Choose an answer first.','答案已提交！正確答案及歷史解說將於翌日公布。今天的目標不只是猜中，而是學會用金融概念理解真實事件。':'Your answer has been submitted. The correct answer and historical explanation will be revealed tomorrow. The aim is not only to guess correctly, but to understand real events through financial concepts.',
+ '請先選擇一個答案。':'Choose an answer first.',
  'Booth 01 設有遊戲，高分同學可獲 HKU 小熊；Booth 02 負責派發獎品。':'Play games at Booth 01. High scorers can receive an HKU teddy bear; collect prizes at Booth 02.',
  '遊戲挑戰':'Game challenge', '派發獎品':'Prize collection',
  '輕鬆遊戲挑戰 · 小禮物':'Easy game challenge · Small gifts',
@@ -22,8 +22,6 @@ window.FuLamI18n.register({
 
  '挑戰最高分':'Aim for the top score',
  '累計完成至少 17 / 21 天打卡（達 80%）及後測問卷，方可參加抽獎。':'Complete at least 17 of 21 check-ins (80%) and the post-survey to enter the draw.',
- '11 月 28 日通知中獎同學，獎品於 Booth 02 領取。':'Winners will be notified on 28 November; collect prizes at Booth 02.',
- '11 月 28 日通知中獎同學，獎品於 Booth 02 領取（邵逸夫樓平台）。':'Winners will be notified on 28 November; collect prizes at Booth 02 (Run Run Shaw Podium).',
  '兩個 Booth 共用獎品。':'Both booths share the prizes.',
  '高分同學可獲 HKU 小熊':'High scorers can receive an HKU teddy bear',
  '以下獎品由兩個 Booth 共用，於 Booth 02 領取。':'These prizes are shared by both booths and collected at Booth 02.',
@@ -108,8 +106,6 @@ window.FuLamI18n.registerPatterns([
 window.FuLamI18n.registerPatterns([[/^獎品 (\d+)$/, 'Prize $1'], [/^第 (\d+) 日，正在載入$/, 'Day $1, loading']]);
 window.FuLamI18n.register({
  '累計完成至少 17 / 21 天打卡（達 80%）及後測問卷，方可參加抽獎。':'Complete at least 17 of 21 check-ins (80%) and the post-survey to enter the draw.',
- '11 月 28 日通知中獎同學，獎品於 Booth 02 領取。':'Winners will be notified on 28 November; collect prizes at Booth 02.',
- '11 月 28 日通知中獎同學，獎品於 Booth 02 領取（邵逸夫樓平台）。':'Winners will be notified on 28 November; collect prizes at Booth 02 (Run Run Shaw Podium).',
  '兩個 Booth 共用獎品。':'Both booths share the prizes.',
  '高分同學可獲 HKU 小熊':'High scorers can receive an HKU teddy bear',
  '以下獎品由兩個 Booth 共用，於 Booth 02 領取。':'These prizes are shared by both booths and collected at Booth 02.',

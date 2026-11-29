@@ -24,7 +24,7 @@
 ## 更新活動內容
 
 - **問卷與社群。** 帳戶頁讀取 `preSurveyUrl`、`postSurveyUrl` 及 `whatsappCommunityUrl`。更換表單時，同步核對公開問卷頁、帳戶頁的預設連結、攤位工作站的後測連結及 QR 碼。社群接受 `https://chat.whatsapp.com/` 的參加者邀請連結。[問卷頁](../site/questionnaire/index.html) · [帳戶頁](../site/account/index.html) · [攤位後測 QR 碼](../site/booth/post-test-qr.svg)
-- **每日打卡。** 雙語題目和選項放在公開題庫，答案及解說由資料庫按個人打卡紀錄傳回。2026 年 11 月活動以香港時間計算，開放後可補打卡至 **11 月 29 日 00:00 前**。第 1 日提交後即可看解答，其餘日子在該題原定日期翌日 06:00 起可看解答。更換活動日期時，需一併檢查日曆、提交及解答三個資料庫函式。[公開題庫](../site/check-in-days.js) · [開放及提交時間](../supabase/migrations/20261119175409_open_check_in_through_day_17.sql) · [解答讀取規則](../supabase/migrations/20261109070000_check_in_reveals.sql)
+- **每日打卡。** 原定打卡期已於香港時間 2026 年 11 月 29 日凌晨結束。11 月 30 日起，第 21 日重新開放，參加者提交後即可查看正確答案及解說，亦可從日曆重溫自己已作答的日子。雙語題目和選項放在公開題庫，解答由資料庫按個人打卡紀錄傳回。[公開題庫](../site/check-in-days.js) · [第 21 日開放設定](../supabase/migrations/20261129170056_reopen_day_21_check_in.sql)
 
 ## 驗證
 

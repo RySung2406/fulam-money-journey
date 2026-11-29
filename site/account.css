@@ -663,7 +663,6 @@ to{opacity:1;transform:translateY(0)}
 .rewards-list li:nth-child(even) .reward-illustration{background:#f4e3c9;color:#966a3c}
 .reward-illustration svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .rewards-list strong{font-size:17px;font-weight:600;color:#294b39;margin-bottom:3px}
-.rewards-note{font-size:15px;line-height:1.6;color:var(--account-muted);margin:16px 0 0}
 .rewards-list.rewards-products li{padding:0;overflow:hidden;background:#fffef9}
 .reward-image-link{display:block;flex-shrink:0;width:100%;aspect-ratio:4/5;background:#f4f1fb}
 .reward-image-link img{display:block;width:100%;height:100%;object-fit:contain}

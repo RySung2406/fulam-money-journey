@@ -76,7 +76,7 @@ export function createCheckInController({ getClient, onChange }) {
       catch { /* The saved check-in still stands. A later reload can fetch its explanation. */ }
       if (attempt !== generation) return;
       emit({ phase: 'ready', records: [...state.records.filter(row => row.day_number !== day), data[0]], reveals,
-        message: '答案已提交！正確答案及歷史解說將於翌日公布。今天的目標不只是猜中，而是學會用金融概念理解真實事件。' });
+        message: '你的答案已儲存。' });
     } catch (error) {
       if (attempt !== generation) return;
       if (error?.message === 'check_in_choice_invalid') {
