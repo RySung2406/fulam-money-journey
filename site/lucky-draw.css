@@ -1,5 +1,9 @@
 /* Christmas lucky draw at the end of the homepage, run by booth staff. */
 .lucky-draw { padding-block: 0 clamp(44px, 5vw, 74px); }
+.draw-heading { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 24px; }
+.draw-kicker { display: flex; align-items: center; gap: 10px; color: #526454; font: 650 11px/1.4 "SFMono-Regular", Consolas, monospace; letter-spacing: .13em; text-transform: uppercase; }
+.draw-kicker::before { content: ""; width: 23px; height: 2px; background: #b36337; }
+.draw-heading :is(h1, h2) { margin-top: 8px; letter-spacing: -.035em; color: #173e33; font-size: clamp(29px, 3vw, 40px); font-weight: 750; line-height: 1.25; }
 .draw-intro { max-width: 380px; color: var(--muted); font-size: 15px; line-height: 1.65; }
 
 .draw-layout { display: grid; grid-template-columns: 1.35fr 1fr; gap: clamp(22px, 3.5vw, 52px); align-items: start; }
@@ -115,7 +119,7 @@
 
 .draw-status { position: relative; max-width: 400px; color: #e2e7d7; font-size: 15px; line-height: 1.65; }
 
-.draw-button {
+.lucky-draw .draw-button {
   position: relative;
   min-width: 200px;
   min-height: 56px;
@@ -131,11 +135,11 @@
   box-shadow: 0 5px 0 #b48a2c;
   transition: transform .15s var(--ease), box-shadow .15s;
 }
-.draw-button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 7px 0 #b48a2c; }
-.draw-button:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 #b48a2c; }
-.draw-button:disabled { color: #4c5a52; background: #c6cfc6; box-shadow: 0 5px 0 #8f9c92; }
-.draw-next { color: #faf8eb; background: #8a333b; box-shadow: 0 5px 0 #5a1d23; }
-.draw-next:hover:not(:disabled) { box-shadow: 0 7px 0 #5a1d23; }
+.lucky-draw .draw-button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 7px 0 #b48a2c; }
+.lucky-draw .draw-button:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 #b48a2c; }
+.lucky-draw .draw-button:disabled { color: #4c5a52; background: #c6cfc6; box-shadow: 0 5px 0 #8f9c92; }
+.lucky-draw .draw-next { color: #faf8eb; background: #8a333b; box-shadow: 0 5px 0 #5a1d23; }
+.lucky-draw .draw-next:hover:not(:disabled) { box-shadow: 0 7px 0 #5a1d23; }
 .draw-stage :focus-visible { outline-color: #f8d778; }
 
 .draw-board {
@@ -164,7 +168,7 @@
 .draw-name { min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
 .draw-count { font-size: 14px; color: var(--muted); white-space: nowrap; text-align: right; line-height: 1.35; }
 .draw-count small { font-size: 13px; }
-.draw-count b { font-size: 20px; color: var(--ink); }
+.lucky-draw .draw-count b { display: inline; margin: 0; font-size: 20px; color: var(--ink); }
 .draw-prizes li.is-gone .draw-name { text-decoration: line-through; color: var(--muted); }
 
 .draw-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0 0; }
@@ -187,7 +191,7 @@
   background: #fff;
   color: var(--ink);
 }
-.draw-staff button {
+.lucky-draw .draw-staff button {
   min-height: 44px;
   padding: 8px 16px;
   border: 1px solid var(--ink);
@@ -198,7 +202,7 @@
   font-weight: 650;
 }
 .draw-staff-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-.draw-staff-actions button { color: var(--ink); background: transparent; }
+.lucky-draw .draw-staff-actions button { color: var(--ink); background: transparent; }
 .draw-settings-wrap summary { display: flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 650; cursor: pointer; }
 .draw-settings { grid-template-columns: 1fr 1fr; margin-top: 6px; }
 .draw-settings { grid-template-columns: 1fr 1fr 1fr; }
@@ -221,3 +225,5 @@
   .draw-result { animation: none; }
   .draw-button { transition: none; }
 }
+.lucky-draw .draw-staff button:hover { background: #17392b; }
+.lucky-draw .draw-staff-actions button:hover { background: #214b3b0d; }

@@ -251,6 +251,7 @@
     $('language').textContent = t('English','繁中');
     $('entry-tab').textContent = t('攤位 UID 登記','Booth UID entry');
     $('ranking-tab').textContent = t('排行榜','Rankings');
+    $('wheel-tab').textContent = t('幸運大轉盤','Lucky wheel');
     for (const [id, active] of [['entry-tab', view === 'entry'], ['ranking-tab', view === 'ranking']]) {
       if (active) $(id).setAttribute('aria-current','page'); else $(id).removeAttribute('aria-current');
     }

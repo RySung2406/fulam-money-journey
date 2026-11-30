@@ -195,3 +195,15 @@ body:has(.slice-receipt) #language{
 .staff-count{margin:8px 0;color:var(--muted);font-size:14px}
 .staff-count a{color:var(--green);font-weight:700}
 :fullscreen .rank-days{display:none}
+
+.wheel-entry{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:16px;margin:22px 0 6px;padding:16px 20px;border-radius:16px;border-top:4px solid var(--booth-berry);background:var(--green);color:#fffbf2;text-decoration:none}
+.wheel-entry:hover .wheel-entry-go{text-decoration:underline;text-underline-offset:4px}
+.wheel-entry-art svg{display:block;width:64px;height:64px;overflow:visible}
+.wheel-entry-copy{display:grid;gap:2px}
+.wheel-entry-copy b{font-size:20px}
+.wheel-entry-copy span{color:#e2e7d7;font-size:15px}
+.wheel-entry-go{font-weight:700;white-space:nowrap;color:#f2c45a}
+.booth-wheel-page header{display:flex;align-items:center;justify-content:space-between}
+.booth-wheel-page .header-inner{display:flex;height:auto;gap:0}
+.booth-wheel-page .lucky-draw{padding-top:12px}
+@media (max-width:640px){.wheel-entry{grid-template-columns:auto 1fr;padding:14px 16px}.wheel-entry-go{grid-column:1/-1}}
