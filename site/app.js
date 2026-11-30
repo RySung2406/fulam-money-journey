@@ -135,7 +135,8 @@ function renderCheckIns(state = checkIns.state) {
   const progressCard = rewardBar.closest('.check-in-progress-card');
   progressCard.style.setProperty('--check-in-progress', String(shown / rewardTarget));
   progressCard.classList.toggle('is-complete', reached);
-  $('check-in-status').textContent = loading ? '正在載入…' : state.phase === 'error' ? '暫未能載入' : nextDay ? `第 ${nextDay} 日已開放` : completed ? '打卡已記錄' : '暫未開放';
+  const availableLabel = openDays.length === 21 ? '全部 21 日已開放' : `第 ${nextDay} 日已開放`;
+  $('check-in-status').textContent = loading ? '正在載入…' : state.phase === 'error' ? '暫未能載入' : nextDay ? availableLabel : completed ? '打卡已記錄' : '暫未開放';
   $('check-in-description').textContent = '選擇已開放的日期打卡，或點選已提交答案的日期查閱解答。';
   $('check-in-progress').textContent = loading ? '正在讀取你的紀錄…' : state.phase === 'error' ? '請重新載入紀錄' : `已完成 ${completed} / 21 天`;
   $('check-in-calendar').setAttribute('aria-label', `21 天打卡${loading ? '，正在載入' : unavailable ? '，暫未能載入紀錄' : `，已完成 ${completed} 天`}`);
