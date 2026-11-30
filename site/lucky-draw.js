@@ -1,72 +1,110 @@
-/* Christmas lucky draw for the campus booth. The prize box lives on this browser only. */
+/* Christmas lucky wheel for the campus booth. The wheel and prize stock live on this browser only. */
 (function (root) {
   'use strict';
-  const storeKey = 'fulam.booth.lucky-draw.v1';
+  const storeKey = 'fulam.booth.lucky-wheel.v1';
   const unlockKey = 'fulam.booth.lucky-draw.unlock.v1';
   const unlockHours = 10;
   const kinds = ['grand', 'small', 'blessing'];
-  const defaults = Object.freeze({grand: 1, small: 9, blessing: 20, grandName: '聖誕大獎', smallName: '聖誕小禮物'});
-  const limit = 500;
+  const minSlots = 2;
+  const maxSlots = 36;
+  const maxStock = 500;
+  /* Stock null means unlimited. */
+  const defaults = Object.freeze({grandSlots: 3, smallSlots: 17, blessingSlots: 0, grandStock: 1, smallStock: null, grandName: '聖誕大獎', smallName: '聖誕小禮物'});
 
   function cleanName(value, fallback) {
-    const text = String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const text = String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 24);
     return text || fallback;
   }
+  function whole(value, min, max) {
+    const n = typeof value === 'string' ? Number(value.trim()) : Number(value);
+    if (!Number.isInteger(n) || n < min || n > max) throw new Error('Invalid number');
+    return n;
+  }
+  function stock(value) {
+    if (value === null || value === undefined || String(value).trim() === '') return null;
+    return whole(value, 0, maxStock);
+  }
   function config(input = {}) {
-    const out = {};
-    for (const kind of kinds) {
-      const raw = input[kind] ?? defaults[kind];
-      const n = Number(raw);
-      if (!Number.isInteger(n) || n < 0 || n > limit) throw new Error('Invalid count: ' + kind);
-      out[kind] = n;
-    }
-    if (out.grand + out.small + out.blessing < 1) throw new Error('Empty prize box');
-    out.grandName = cleanName(input.grandName, defaults.grandName);
-    out.smallName = cleanName(input.smallName, defaults.smallName);
+    const pick = key => input[key] === undefined ? defaults[key] : input[key];
+    const out = {
+      grandSlots: whole(pick('grandSlots'), 0, maxSlots),
+      smallSlots: whole(pick('smallSlots'), 0, maxSlots),
+      blessingSlots: whole(pick('blessingSlots'), 0, maxSlots),
+      grandStock: stock(pick('grandStock')),
+      smallStock: stock(pick('smallStock')),
+      grandName: cleanName(input.grandName, defaults.grandName),
+      smallName: cleanName(input.smallName, defaults.smallName)
+    };
+    const total = out.grandSlots + out.smallSlots + out.blessingSlots;
+    if (total < minSlots || total > maxSlots) throw new Error('Invalid wheel size');
     return out;
   }
-  function create(input) {
-    const c = config(input);
-    return {version: 1, config: c, remaining: {grand: c.grand, small: c.small, blessing: c.blessing}, history: []};
+  /* Spread each prize evenly around the wheel so grand prizes are not side by side. */
+  function layout(c) {
+    const counts = {grand: c.grandSlots, small: c.smallSlots, blessing: c.blessingSlots};
+    const total = counts.grand + counts.small + counts.blessing;
+    const slots = new Array(total).fill(null);
+    for (let i = 0; i < counts.grand; i++) slots[Math.floor((i * total) / counts.grand)] = 'grand';
+    const open = slots.map((kind, i) => kind ? -1 : i).filter(i => i >= 0);
+    for (let i = 0; i < open.length; i++) {
+      const before = Math.floor((i * counts.blessing) / open.length);
+      const after = Math.floor(((i + 1) * counts.blessing) / open.length);
+      slots[open[i]] = after > before ? 'blessing' : 'small';
+    }
+    return slots;
   }
-  function left(state) { return kinds.reduce((sum, kind) => sum + state.remaining[kind], 0); }
+  function create(input) {
+    return {version: 1, config: config(input), given: {grand: 0, small: 0}, history: []};
+  }
+  function left(state, kind) {
+    if (kind === 'blessing') return null;
+    const limit = state.config[kind + 'Stock'];
+    return limit === null ? null : Math.max(0, limit - state.given[kind]);
+  }
+  function available(state, kind) {
+    const n = left(state, kind);
+    return n === null || n > 0;
+  }
+  function openSlots(state) {
+    return layout(state.config).map((kind, i) => available(state, kind) ? i : -1).filter(i => i >= 0);
+  }
   function valid(state) {
     try {
       if (!state || state.version !== 1 || !Array.isArray(state.history)) return false;
       const c = config(state.config);
-      return kinds.every(kind => {
-        const n = state.remaining?.[kind];
-        const drawn = state.history.filter(row => row?.kind === kind).length;
-        return Number.isInteger(n) && n >= 0 && n + drawn === c[kind];
-      });
+      const wheel = layout(c);
+      for (const kind of ['grand', 'small']) {
+        const n = state.given?.[kind];
+        if (!Number.isInteger(n) || n < 0) return false;
+        if (n !== state.history.filter(row => row?.kind === kind).length) return false;
+        if (c[kind + 'Stock'] !== null && n > c[kind + 'Stock']) return false;
+      }
+      return state.history.every(row => kinds.includes(row?.kind) && wheel[row.slot] === row.kind);
     } catch { return false; }
   }
-  /* Every ticket left in the box is equally likely, like a real lucky dip. */
-  function draw(state, random) {
-    const total = left(state);
-    if (total < 1) return null;
-    let pick = Math.floor(random() * total);
+  /* Every segment still in play is equally likely to stop under the pointer. */
+  function spin(state, random) {
+    const open = openSlots(state);
+    if (!open.length) return null;
+    let pick = Math.floor(random() * open.length);
     if (!(pick >= 0)) pick = 0;
-    if (pick >= total) pick = total - 1;
-    let kind = kinds[0];
-    for (const k of kinds) {
-      if (pick < state.remaining[k]) { kind = k; break; }
-      pick -= state.remaining[k];
-    }
-    const remaining = {...state.remaining, [kind]: state.remaining[kind] - 1};
-    const row = {kind, at: new Date().toISOString()};
-    return {state: {...state, remaining, history: [...state.history, row]}, kind};
+    if (pick >= open.length) pick = open.length - 1;
+    const slot = open[pick];
+    const kind = layout(state.config)[slot];
+    const given = kind === 'blessing' ? state.given : {...state.given, [kind]: state.given[kind] + 1};
+    return {state: {...state, given, history: [...state.history, {kind, slot, at: new Date().toISOString()}]}, kind, slot};
   }
   function undo(state) {
     const last = state.history[state.history.length - 1];
     if (!last) return state;
-    return {...state, remaining: {...state.remaining, [last.kind]: state.remaining[last.kind] + 1}, history: state.history.slice(0, -1)};
+    const given = last.kind === 'blessing' ? state.given : {...state.given, [last.kind]: state.given[last.kind] - 1};
+    return {...state, given, history: state.history.slice(0, -1)};
   }
   function load(storage) {
     try {
       const saved = JSON.parse(storage.getItem(storeKey));
       if (valid(saved)) return saved;
-    } catch { /* Fall back to a fresh box. */ }
+    } catch { /* Fall back to a fresh wheel. */ }
     return create(defaults);
   }
   function save(storage, state) { storage.setItem(storeKey, JSON.stringify(state)); }
@@ -76,16 +114,20 @@
     return value[0] / 4294967296;
   }
 
-  root.FuLamLuckyDraw = {storeKey, unlockKey, defaults, kinds, config, create, left, valid, draw, undo, load, save, secureRandom};
+  root.FuLamLuckyDraw = {storeKey, unlockKey, defaults, kinds, minSlots, maxSlots, config, layout, create, left, available, openSlots, valid, spin, undo, load, save, secureRandom};
 
   if (!root.document || typeof root.document.getElementById !== 'function') return;
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const shortLabel = {grand: '大獎', small: '小獎', blessing: '祝福'};
 
   function start() {
     const section = root.document.getElementById('lucky-draw');
     if (!section) return;
     const $ = name => section.querySelector('[data-draw="' + name + '"]');
     const stage = $('stage');
-    const drawButton = $('draw');
+    const wheel = $('wheel');
+    const spinButton = $('draw');
     const nextButton = $('next');
     const result = $('result');
     const status = $('status');
@@ -96,6 +138,7 @@
     let state = create(defaults);
     let storageOK = true;
     let busy = false;
+    let turn = 0;
 
     try { state = load(root.localStorage); } catch { storageOK = false; }
 
@@ -114,32 +157,73 @@
       state = next;
     }
     const prizeName = kind => kind === 'grand' ? state.config.grandName : kind === 'small' ? state.config.smallName : '聖誕祝福';
+    const el = (name, attrs) => {
+      const node = root.document.createElementNS(svgNS, name);
+      for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+      return node;
+    };
+
+    function drawWheel() {
+      const slots = layout(state.config);
+      const n = slots.length;
+      const r = 100;
+      wheel.replaceChildren();
+      let smallIndex = 0;
+      slots.forEach((kind, i) => {
+        const a0 = (i / n) * 2 * Math.PI;
+        const a1 = ((i + 1) / n) * 2 * Math.PI;
+        const p = a => [(r * Math.sin(a)).toFixed(3), (-r * Math.cos(a)).toFixed(3)];
+        const [x0, y0] = p(a0);
+        const [x1, y1] = p(a1);
+        const off = !available(state, kind);
+        const tone = kind === 'small' ? (smallIndex++ % 2 ? 'small-b' : 'small-a') : kind;
+        const g = el('g', {class: 'wheel-slot slot-' + tone + (off ? ' is-off' : '')});
+        g.append(el('path', {d: `M0 0L${x0} ${y0}A${r} ${r} 0 0 1 ${x1} ${y1}Z`}));
+        const mid = ((i + 0.5) / n) * 360;
+        const label = el('text', {x: r * 0.62, y: 0, transform: `rotate(${(mid - 90).toFixed(3)})`, 'text-anchor': 'middle', 'dominant-baseline': 'central'});
+        label.textContent = off ? '已送出' : shortLabel[kind];
+        if (n > 24) label.setAttribute('font-size', '8');
+        g.append(label);
+        wheel.append(g);
+      });
+      wheel.append(el('circle', {class: 'wheel-rim', r: r, cx: 0, cy: 0}));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * 2 * Math.PI;
+        wheel.append(el('circle', {class: 'wheel-bulb', r: 2.2, cx: (r * Math.sin(a)).toFixed(3), cy: (-r * Math.cos(a)).toFixed(3)}));
+      }
+    }
 
     function renderBoard() {
       for (const kind of kinds) {
         const row = section.querySelector('.draw-prizes [data-kind="' + kind + '"]');
-        row.hidden = kind === 'blessing' && state.config.blessing === 0;
+        const slots = state.config[kind + 'Slots'];
+        row.hidden = slots === 0;
         row.querySelector('[data-name]').textContent = prizeName(kind);
-        row.querySelector('[data-left]').textContent = state.remaining[kind];
-        row.querySelector('[data-total]').textContent = state.config[kind];
-        row.classList.toggle('is-gone', state.remaining[kind] === 0);
+        row.querySelector('[data-slots]').textContent = slots;
+        const leftCell = row.querySelector('[data-left]');
+        if (leftCell) {
+          const n = left(state, kind);
+          leftCell.textContent = n === null ? '不限' : n;
+          leftCell.toggleAttribute('data-no-i18n', n !== null);
+        }
+        row.classList.toggle('is-gone', !available(state, kind));
       }
-      $('left').textContent = left(state);
-      $('drawn').textContent = state.history.length;
-      const grandStill = state.remaining.grand > 0;
-      $('grand-flag').textContent = state.config.grand === 0 ? '' : grandStill ? '大獎仍在獎池中！' : '大獎已被抽出，小獎繼續送！';
+      $('spins').textContent = state.history.length;
+      $('won').textContent = state.given.grand + state.given.small;
+      $('grand-flag').textContent = state.config.grandSlots === 0 ? '' : available(state, 'grand') ? '大獎仍未送出，快來轉！' : '大獎已送出，小獎繼續送！';
     }
 
     function renderStage() {
       const open = unlocked();
-      const empty = left(state) === 0;
+      const empty = openSlots(state).length === 0;
       section.classList.toggle('is-open', open);
-      drawButton.disabled = !open || empty || busy || !storageOK;
+      spinButton.disabled = !open || empty || busy || !storageOK;
       if (!storageOK) status.textContent = '這個瀏覽器無法儲存抽獎紀錄，請工作人員檢查設定。';
-      else if (!open) status.textContent = '只限攤位現場：完成攤位遊戲後，請工作人員開啟抽獎。';
+      else if (!open) status.textContent = '只限攤位現場：完成攤位遊戲後，請工作人員開啟轉盤。';
+      else if (busy) status.textContent = '轉緊……';
       else if (stage.dataset.state === 'open') status.textContent = '領獎後，請工作人員按「下一位」。';
-      else if (empty) status.textContent = '獎池已全部抽出，請工作人員重設。';
-      else status.textContent = '準備好就按「抽獎」，每人一次。';
+      else if (empty) status.textContent = '獎品已全部送出，請工作人員重設。';
+      else status.textContent = '準備好就按「轉！」，每人一次。';
     }
 
     function renderStaff() {
@@ -148,33 +232,35 @@
       const tpl = root.document.getElementById(open ? 'lucky-staff-open' : station?.hasPin?.() ? 'lucky-staff-lock' : 'lucky-staff-setup');
       if (!tpl) return;
       staffPanel.append(tpl.content.cloneNode(true));
-      const form = staffPanel.querySelector('form');
       if (open) {
         const settings = staffPanel.querySelector('[data-draw="settings"]');
-        for (const field of ['grand', 'small', 'blessing', 'grandName', 'smallName']) settings.elements[field].value = state.config[field];
+        for (const field of ['grandName', 'grandSlots', 'grandStock', 'smallName', 'smallSlots', 'smallStock', 'blessingSlots']) {
+          settings.elements[field].value = state.config[field] ?? '';
+        }
         settings.onsubmit = event => {
           event.preventDefault();
           let next;
           try {
             next = create(Object.fromEntries(new FormData(settings)));
-          } catch { say('請輸入 0 至 500 的整數，而且獎池最少要有一張。'); return; }
-          if (state.history.length && !root.confirm('重設後會清空已抽紀錄，確定重設獎池？')) return;
+          } catch { say('格數合共要有 2 至 36 格；數量請填 0 至 500，或留空代表不限。'); return; }
+          if (state.history.length && !root.confirm('儲存後會清空已轉紀錄並重新計算獎品數量，確定？')) return;
           try { persist(next); } catch { say('無法儲存，請檢查瀏覽器設定。'); return; }
           resetStage();
-          say('獎池已重設。');
+          say('轉盤設定已儲存。');
           renderAll();
         };
         staffPanel.querySelector('[data-draw="undo"]').onclick = () => {
           if (!state.history.length) { say('暫時未有抽獎紀錄。'); return; }
-          if (!root.confirm('撤回上一次抽獎，並把獎放回獎池？')) return;
+          if (!root.confirm('撤回上一次結果，並把獎品數量加回？')) return;
           try { persist(undo(state)); } catch { say('無法儲存，請檢查瀏覽器設定。'); return; }
           resetStage();
-          say('已撤回上一次抽獎。');
+          say('已撤回上一次結果。');
           renderAll();
         };
-        staffPanel.querySelector('[data-draw="lock"]').onclick = () => { setUnlocked(false); resetStage(); say('抽獎已鎖定。'); renderAll(); };
+        staffPanel.querySelector('[data-draw="lock"]').onclick = () => { setUnlocked(false); resetStage(); say('轉盤已鎖定。'); renderAll(); };
         return;
       }
+      const form = staffPanel.querySelector('form');
       form.onsubmit = async event => {
         event.preventDefault();
         const pin = form.elements.pin;
@@ -188,49 +274,58 @@
           } else if (!await station.checkPin(value)) { say('工作人員 PIN 不正確。'); pin.focus(); return; }
         } catch { say('無法讀寫這個瀏覽器的紀錄。'); return; }
         setUnlocked(true);
-        say('抽獎已開啟。');
+        say('轉盤已開啟。');
         renderAll();
-        drawButton.focus();
+        spinButton.focus();
       };
     }
 
     function resetStage() {
       stage.dataset.state = 'ready';
-      stage.removeAttribute('data-kind');
+      stage.removeAttribute('data-result');
       result.hidden = true;
       nextButton.hidden = true;
-      drawButton.hidden = false;
+      spinButton.hidden = false;
     }
 
-    function renderAll() { renderBoard(); renderStage(); renderStaff(); }
+    function renderAll() { drawWheel(); renderBoard(); renderStage(); renderStaff(); }
 
-    drawButton.addEventListener('click', () => {
+    spinButton.addEventListener('click', () => {
       if (busy || !unlocked()) return;
-      const out = draw(state, secureRandom);
+      const out = spin(state, secureRandom);
       if (!out) return;
-      try { persist(out.state); } catch { say('無法儲存，今次抽獎未有計算。'); return; }
+      try { persist(out.state); } catch { say('無法儲存，今次結果未有計算。'); return; }
       busy = true;
       say('');
-      stage.dataset.state = 'shaking';
+      const n = layout(state.config).length;
+      const width = 360 / n;
+      const jitter = (secureRandom() - 0.5) * width * 0.7;
+      const target = 360 - ((out.slot + 0.5) * width + jitter);
+      const base = turn - (turn % 360);
+      turn = base + (reduceMotion ? 360 : 360 * 6) + ((target % 360) + 360) % 360;
+      wheel.classList.toggle('is-instant', !!reduceMotion);
+      wheel.style.transform = 'rotate(' + turn.toFixed(2) + 'deg)';
+      stage.dataset.state = 'spinning';
       renderStage();
       root.setTimeout(() => {
         busy = false;
         stage.dataset.state = 'open';
-        stage.dataset.kind = out.kind;
+        stage.dataset.result = out.kind;
         $('result-label').textContent = out.kind === 'grand' ? '恭喜！你抽中大獎' : out.kind === 'small' ? '恭喜！你抽中小獎' : '多謝參與';
         $('result-name').textContent = prizeName(out.kind);
+        $('result-note').textContent = out.kind === 'blessing' ? '今次未中獎，祝你聖誕快樂！' : '請向工作人員出示此畫面領獎。';
         const time = new Date().toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
         $('result-meta').textContent = '#' + state.history.length + ' · ' + time;
-        $('result-note').textContent = out.kind === 'blessing' ? '今次未中獎，祝你聖誕快樂！' : '請向工作人員出示此畫面領獎。';
         result.hidden = false;
-        drawButton.hidden = true;
+        spinButton.hidden = true;
         nextButton.hidden = false;
+        drawWheel();
         renderBoard();
         renderStage();
         nextButton.focus();
-      }, reduceMotion ? 350 : 1600);
+      }, reduceMotion ? 450 : 5200);
     });
-    nextButton.addEventListener('click', () => { resetStage(); renderStage(); drawButton.focus(); });
+    nextButton.addEventListener('click', () => { resetStage(); renderStage(); spinButton.focus(); });
 
     renderAll();
   }

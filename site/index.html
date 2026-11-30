@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="./home-sections.css?v=20261120-christmas-booth">
 <link rel="stylesheet" href="./booth-season.css?v=20261120">
 <link rel="stylesheet" href="./poster-prompt.css?v=20261120-verify">
-<link rel="stylesheet" href="./lucky-draw.css?v=20261130">
+<link rel="stylesheet" href="./lucky-draw.css?v=20261130-wheel">
 <script src="./i18n.js?v=20261130-poster-en" defer></script>
 <script src="./i18n-home.js?v=20261130-lucky-draw" defer></script>
 <script src="./config.js?v=20261111-audit" defer>
@@ -28,7 +28,7 @@
 </script>
 <script src="./poster-prompt.js?v=20261120" defer></script>
 <script src="./booth/marks.js?v=3" defer></script>
-<script src="./lucky-draw.js?v=20261130" defer></script>
+<script src="./lucky-draw.js?v=20261130-wheel" defer></script>
 </head>
 <body class="public-home">
 <a class="skip-link" href="#main">跳至主要內容</a>
@@ -233,70 +233,66 @@
     <section id="lucky-draw" class="lucky-draw container" aria-labelledby="lucky-draw-title" tabindex="-1">
       <div class="journal-heading">
         <div>
-          <span class="journal-kicker" lang="en">Christmas Lucky Draw</span>
-          <h2 id="lucky-draw-title">聖誕幸運抽獎</h2>
+          <span class="journal-kicker" lang="en">Christmas Lucky Wheel</span>
+          <h2 id="lucky-draw-title">聖誕幸運大轉盤</h2>
         </div>
-        <p class="draw-intro">攤位現場限定。完成遊戲後由工作人員開啟，每人抽一次。</p>
+        <p class="draw-intro">攤位現場限定。完成遊戲後由工作人員開啟，每人轉一次。</p>
       </div>
       <div class="draw-layout">
         <div class="draw-stage" data-draw="stage" data-state="ready">
           <div class="draw-snow" aria-hidden="true"></div>
-          <svg class="draw-gift" viewBox="0 0 200 190" aria-hidden="true">
-            <g class="gift-lid">
-              <path d="M100 46c-12-27-47-33-49-12-2 17 30 18 49 12Zm0 0c12-27 47-33 49-12 2 17-30 18-49 12Z" fill="#f2c45a" stroke="#7d2a30" stroke-width="5" stroke-linejoin="round"/>
-              <rect x="22" y="46" width="156" height="34" rx="6" fill="#b8434b" stroke="#7d2a30" stroke-width="5"/>
-              <rect x="88" y="46" width="24" height="34" fill="#f2c45a" stroke="#7d2a30" stroke-width="5"/>
-            </g>
-            <g class="gift-box">
-              <rect x="34" y="80" width="132" height="94" rx="6" fill="#c9545b" stroke="#7d2a30" stroke-width="5"/>
-              <rect x="88" y="80" width="24" height="94" fill="#f2c45a" stroke="#7d2a30" stroke-width="5"/>
-              <circle cx="58" cy="112" r="4" fill="#fbe7d5"/><circle cx="140" cy="146" r="4" fill="#fbe7d5"/><circle cx="62" cy="154" r="3" fill="#fbe7d5"/><circle cx="142" cy="104" r="3" fill="#fbe7d5"/>
-            </g>
-          </svg>
+          <div class="wheel-wrap" aria-hidden="true">
+            <span class="wheel-pointer"></span>
+            <svg class="wheel" data-draw="wheel" viewBox="-106 -106 212 212"></svg>
+            <span class="wheel-hub">轉</span>
+          </div>
           <div class="draw-result" data-draw="result" role="status" aria-live="polite" hidden>
             <span data-draw="result-label"></span>
             <strong data-draw="result-name"></strong>
             <small data-draw="result-note"></small>
             <small class="draw-meta" data-draw="result-meta" data-no-i18n></small>
           </div>
-          <p class="draw-status" data-draw="status">只限攤位現場：完成攤位遊戲後，請工作人員開啟抽獎。</p>
-          <button class="draw-button" type="button" data-draw="draw" disabled>抽獎</button>
+          <p class="draw-status" data-draw="status">只限攤位現場：完成攤位遊戲後，請工作人員開啟轉盤。</p>
+          <button class="draw-button" type="button" data-draw="draw" disabled>轉！</button>
           <button class="draw-button draw-next" type="button" data-draw="next" hidden>下一位</button>
         </div>
         <aside class="draw-board" aria-labelledby="draw-board-title">
           <h3 id="draw-board-title">獎池</h3>
           <p class="draw-flag" data-draw="grand-flag" aria-live="polite"></p>
           <ul class="draw-prizes">
-            <li data-kind="grand"><span class="draw-tag">大獎</span><span class="draw-name" data-name>聖誕大獎</span><span class="draw-count"><b data-left data-no-i18n>1</b>／<span data-total data-no-i18n>1</span></span></li>
-            <li data-kind="small"><span class="draw-tag">小獎</span><span class="draw-name" data-name>聖誕小禮物</span><span class="draw-count"><b data-left data-no-i18n>9</b>／<span data-total data-no-i18n>9</span></span></li>
-            <li data-kind="blessing"><span class="draw-tag">祝福</span><span class="draw-name" data-name>聖誕祝福</span><span class="draw-count"><b data-left data-no-i18n>20</b>／<span data-total data-no-i18n>20</span></span></li>
+            <li data-kind="grand"><span class="draw-tag">大獎</span><span class="draw-name" data-name>聖誕大獎</span><span class="draw-count"><b data-slots data-no-i18n>3</b> 格<br><small>剩 <span data-left data-no-i18n>1</span> 份</small></span></li>
+            <li data-kind="small"><span class="draw-tag">小獎</span><span class="draw-name" data-name>聖誕小禮物</span><span class="draw-count"><b data-slots data-no-i18n>17</b> 格<br><small>剩 <span data-left>不限</span> 份</small></span></li>
+            <li data-kind="blessing" hidden><span class="draw-tag">祝福</span><span class="draw-name" data-name>聖誕祝福</span><span class="draw-count"><b data-slots data-no-i18n>0</b> 格</span></li>
           </ul>
           <dl class="draw-totals">
-            <div><dt>獎池剩餘</dt><dd data-draw="left" data-no-i18n>30</dd></div>
-            <div><dt>已抽出</dt><dd data-draw="drawn" data-no-i18n>0</dd></div>
+            <div><dt>已轉次數</dt><dd data-draw="spins" data-no-i18n>0</dd></div>
+            <div><dt>已送出獎品</dt><dd data-draw="won" data-no-i18n>0</dd></div>
           </dl>
           <div class="draw-staff" data-draw="staff"></div>
           <p class="draw-message" data-draw="message" role="status" aria-live="polite"></p>
         </aside>
       </div>
       <template id="lucky-staff-setup">
-        <form class="draw-pin"><p>首次使用：為這部攤位裝置設定 4 至 8 位數字工作人員 PIN。</p><label>設定 PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" required autocomplete="new-password"></label><button type="submit">開啟抽獎</button></form>
+        <form class="draw-pin"><p>首次使用：為這部攤位裝置設定 4 至 8 位數字工作人員 PIN。</p><label>設定 PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" required autocomplete="new-password"></label><button type="submit">開啟轉盤</button></form>
       </template>
       <template id="lucky-staff-lock">
-        <form class="draw-pin"><label>工作人員 PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" required autocomplete="off"></label><button type="submit">開啟抽獎</button></form>
+        <form class="draw-pin"><label>工作人員 PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" required autocomplete="off"></label><button type="submit">開啟轉盤</button></form>
       </template>
       <template id="lucky-staff-open">
         <details class="draw-settings-wrap">
-          <summary>工作人員設定</summary>
+          <summary>轉盤設定</summary>
           <form class="draw-settings" data-draw="settings">
-            <label>大獎名稱<input name="grandName" maxlength="40"></label>
-            <label>大獎數量<input name="grand" type="number" min="0" max="500" step="1" required></label>
-            <label>小獎名稱<input name="smallName" maxlength="40"></label>
-            <label>小獎數量<input name="small" type="number" min="0" max="500" step="1" required></label>
-            <label>聖誕祝福（不中獎）數量<input name="blessing" type="number" min="0" max="500" step="1" required></label>
-            <button type="submit">重設獎池</button>
+            <p class="draw-hint">格數決定機會：例如大獎 3 格、小獎 17 格，即每次轉中大獎的機會是 3／20。數量留空代表不限；大獎送完後，大獎格會變灰並不會再轉中。</p>
+            <label>大獎名稱<input name="grandName" maxlength="24"></label>
+            <label>大獎格數<input name="grandSlots" type="number" min="0" max="36" step="1" required></label>
+            <label>大獎數量<input name="grandStock" type="number" min="0" max="500" step="1" placeholder="不限"></label>
+            <label>小獎名稱<input name="smallName" maxlength="24"></label>
+            <label>小獎格數<input name="smallSlots" type="number" min="0" max="36" step="1" required></label>
+            <label>小獎數量<input name="smallStock" type="number" min="0" max="500" step="1" placeholder="不限"></label>
+            <label class="draw-wide">聖誕祝福（不中獎）格數<input name="blessingSlots" type="number" min="0" max="36" step="1" required></label>
+            <button type="submit">儲存並重設轉盤</button>
           </form>
-          <div class="draw-staff-actions"><button type="button" data-draw="undo">撤回上一次</button><button type="button" data-draw="lock">鎖定抽獎</button></div>
+          <div class="draw-staff-actions"><button type="button" data-draw="undo">撤回上一次</button><button type="button" data-draw="lock">鎖定轉盤</button></div>
         </details>
       </template>
     </section>

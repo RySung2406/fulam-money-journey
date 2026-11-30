@@ -14,71 +14,99 @@ function load() {
   vm.runInNewContext(source, env);
   return env.FuLamLuckyDraw;
 }
+const count = (slots, kind) => slots.filter(k => k === kind).length;
 
-test('Default box holds one grand prize, nine prizes and twenty Christmas wishes', () => {
+test('Default wheel has 3 grand-prize slots and 17 prize slots, with the grand slots spread apart', () => {
   const api = load();
   const state = api.create(api.defaults);
-  assert.deepEqual({...state.remaining}, {grand: 1, small: 9, blessing: 20});
-  assert.equal(api.left(state), 30);
-});
-
-test('Drawing empties the box exactly, without replacement', () => {
-  const api = load();
-  let state = api.create({grand: 1, small: 4, blessing: 5});
-  const seen = {grand: 0, small: 0, blessing: 0};
-  for (let i = 0; i < 10; i++) {
-    const out = api.draw(state, api.secureRandom);
-    seen[out.kind]++;
-    state = out.state;
-    assert(api.valid(state));
+  const slots = api.layout(state.config);
+  assert.equal(slots.length, 20);
+  assert.equal(count(slots, 'grand'), 3);
+  assert.equal(count(slots, 'small'), 17);
+  for (let i = 0; i < slots.length; i++) {
+    if (slots[i] === 'grand') assert.notEqual(slots[(i + 1) % slots.length], 'grand');
   }
-  assert.deepEqual(seen, {grand: 1, small: 4, blessing: 5});
-  assert.equal(api.draw(state, api.secureRandom), null);
 });
 
-test('Each ticket left is equally likely, including the edges of the random range', () => {
+test('Custom slot counts lay out exactly, including Christmas wishes', () => {
   const api = load();
-  const state = api.create({grand: 1, small: 2, blessing: 1});
-  assert.equal(api.draw(state, () => 0).kind, 'grand');
-  assert.equal(api.draw(state, () => 0.25).kind, 'small');
-  assert.equal(api.draw(state, () => 0.74).kind, 'small');
-  assert.equal(api.draw(state, () => 0.9999999).kind, 'blessing');
-  assert.equal(api.draw(state, () => 1).kind, 'blessing');
-  const gone = api.create({grand: 0, small: 1, blessing: 0});
-  assert.equal(api.draw(gone, () => 0).kind, 'small');
+  for (const [g, s, b] of [[1, 5, 4], [2, 10, 0], [0, 3, 3], [5, 0, 7], [3, 17, 16]]) {
+    const slots = api.layout(api.config({grandSlots: g, smallSlots: s, blessingSlots: b}));
+    assert.deepEqual([count(slots, 'grand'), count(slots, 'small'), count(slots, 'blessing')], [g, s, b]);
+  }
 });
 
-test('Undo returns the last ticket to the box', () => {
+test('Spins land on any open slot with equal chance, and grand slots close when stock runs out', () => {
   const api = load();
-  const start = api.create({grand: 1, small: 0, blessing: 0});
-  const out = api.draw(start, () => 0);
-  assert.equal(out.state.remaining.grand, 0);
+  let state = api.create({grandSlots: 3, smallSlots: 17, grandStock: 1, smallStock: ''});
+  const grandSlots = api.layout(state.config).map((k, i) => k === 'grand' ? i : -1).filter(i => i >= 0);
+  const out = api.spin(state, () => 0);
+  assert.equal(out.slot, 0);
+  assert.equal(out.kind, 'grand');
+  state = out.state;
+  assert.equal(api.left(state, 'grand'), 0);
+  assert.equal(api.openSlots(state).length, 17);
+  for (let i = 0; i < 200; i++) {
+    const next = api.spin(state, api.secureRandom);
+    assert.equal(next.kind, 'small');
+    assert(!grandSlots.includes(next.slot));
+    state = next.state;
+  }
+  assert.equal(api.left(state, 'small'), null);
+  assert(api.valid(state));
+});
+
+test('Random values at the edges stay on the wheel', () => {
+  const api = load();
+  const state = api.create({grandSlots: 1, smallSlots: 3});
+  assert.equal(api.spin(state, () => 0.9999999).slot, 3);
+  assert.equal(api.spin(state, () => 1).slot, 3);
+  assert.equal(api.spin(state, () => NaN).slot, 0);
+});
+
+test('The wheel stops when every limited prize is gone, unless there are wishes slots', () => {
+  const api = load();
+  let state = api.create({grandSlots: 1, smallSlots: 1, grandStock: 1, smallStock: 1});
+  state = api.spin(state, () => 0).state;
+  state = api.spin(state, () => 0).state;
+  assert.equal(api.spin(state, () => 0), null);
+  let wishes = api.create({grandSlots: 1, smallSlots: 0, blessingSlots: 2, grandStock: 0});
+  assert.equal(api.spin(wishes, () => 0).kind, 'blessing');
+});
+
+test('Undo puts the last prize back in stock', () => {
+  const api = load();
+  const start = api.create({grandSlots: 1, smallSlots: 1, grandStock: 1});
+  const out = api.spin(start, () => 0);
+  assert.equal(api.available(out.state, 'grand'), false);
   const back = api.undo(out.state);
-  assert.equal(back.remaining.grand, 1);
+  assert.equal(api.left(back, 'grand'), 1);
   assert.equal(back.history.length, 0);
   assert.equal(api.undo(back), back);
 });
 
-test('Settings reject bad counts and an empty box; names are trimmed', () => {
+test('Settings reject bad numbers and wheel sizes; names are trimmed', () => {
   const api = load();
-  for (const bad of [{grand: -1}, {small: 1.5}, {blessing: 501}, {small: 'x'}, {grand: 0, small: 0, blessing: 0}]) {
+  for (const bad of [{grandSlots: -1}, {smallSlots: 1.5}, {grandStock: 501}, {smallStock: 'x'}, {grandSlots: 1, smallSlots: 0}, {grandSlots: 20, smallSlots: 17}]) {
     assert.throws(() => api.create(bad));
   }
-  const c = api.config({grand: '2', small: '3', blessing: '0', grandName: '  AirPods   Pro ', smallName: ''});
-  assert.equal(c.grand, 2);
+  const c = api.config({grandSlots: '2', smallSlots: '8', grandStock: ' 3 ', smallStock: '', grandName: '  AirPods   Pro ', smallName: ''});
+  assert.equal(c.grandSlots, 2);
+  assert.equal(c.grandStock, 3);
+  assert.equal(c.smallStock, null);
   assert.equal(c.grandName, 'AirPods Pro');
   assert.equal(c.smallName, api.defaults.smallName);
 });
 
-test('Saved box survives reloads, and tampered data falls back to a fresh box', () => {
+test('Saved wheel survives reloads, and tampered data falls back to a fresh wheel', () => {
   const api = load();
   const storage = memory();
-  let state = api.create({grand: 1, small: 2, blessing: 3});
-  state = api.draw(state, () => 0.5).state;
+  let state = api.create({grandSlots: 2, smallSlots: 6, grandStock: 2});
+  state = api.spin(state, () => 0.5).state;
   api.save(storage, state);
   assert.deepEqual(api.load(storage), state);
-  storage.setItem(api.storeKey, JSON.stringify({...state, remaining: {...state.remaining, grand: 5}}));
-  assert.equal(api.left(api.load(storage)), 30);
+  storage.setItem(api.storeKey, JSON.stringify({...state, given: {grand: 9, small: 0}}));
+  assert.equal(api.layout(api.load(storage).config).length, 20);
   storage.setItem(api.storeKey, '{oops');
-  assert.equal(api.left(api.load(storage)), 30);
+  assert.equal(api.load(storage).history.length, 0);
 });
