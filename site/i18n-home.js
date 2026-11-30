@@ -143,5 +143,10 @@ window.FuLamI18n.register({
   "轉盤已鎖定。": "The wheel is locked.",
   "轉盤已開啟。": "The wheel is open.",
   "無法儲存，今次結果未有計算。": "Could not save, so this spin did not count.",
+  "← 聖誕攤位": "← Christmas Booth",
+  "攤位 UID 登記": "Booth UID entry",
+  "排行榜": "Rankings",
+  "幸運大轉盤": "Lucky wheel",
+  "請啟用 JavaScript 以使用轉盤。 Enable JavaScript to use the wheel.": "Enable JavaScript to use the wheel.",
   "無法儲存，今次抽獎未有計算。": "Could not save, so this draw did not count."
 });
