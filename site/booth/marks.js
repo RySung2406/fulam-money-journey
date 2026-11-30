@@ -29,10 +29,23 @@
     return rows.sort((a, b) => b.finished.localeCompare(a.finished) || a.id.localeCompare(b.id));
   }
 
-  function leaderboard(rows, game) {
+  /* Booth days follow Hong Kong time, as YYYY-MM-DD. */
+  function dayOf(iso) {
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('sv-SE', {timeZone: 'Asia/Hong_Kong'});
+  }
+  const today = (now = new Date()) => dayOf(now.toISOString());
+  const validDay = day => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day);
+  function days(rows) {
+    return [...new Set(rows.map(row => dayOf(row.finished)).filter(Boolean))].sort().reverse();
+  }
+
+  /* Pass a day to rank only that day's games; omit it to rank every game on this device. */
+  function leaderboard(rows, game, day) {
     const best = new Map();
     for (const row of rows) {
       if (row.game !== game || !row.confirmed || !validUID(row.uid)) continue;
+      if (day && dayOf(row.finished) !== day) continue;
       if (!best.has(row.uid) || row.score > best.get(row.uid).score) best.set(row.uid, row);
     }
     let rank = 0, last;
@@ -162,5 +175,5 @@
     const saved = JSON.parse(root.localStorage.getItem(pinKey));
     return !!saved && saved.hash === await pinHash(pin, saved.salt);
   }
-  root.FuLamStation = {prefix, uidPattern, validUID, records, leaderboard, launch, gameAttempt, confirm, setupPin, hasPin, checkPin, toCSV, importExports};
+  root.FuLamStation = {prefix, uidPattern, validUID, records, dayOf, today, validDay, days, leaderboard, launch, gameAttempt, confirm, setupPin, hasPin, checkPin, toCSV, importExports};
 })(typeof window === 'undefined' ? globalThis : window);

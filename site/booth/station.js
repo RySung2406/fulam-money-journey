@@ -12,6 +12,8 @@
   const panel = $('panel');
   let english = false;
   let staffOpen = false;
+  let staffDay = '';
+  const rankingDay = params.get('day');
   const pendingForms = new Set();
   try { english = localStorage.getItem('fulam-language') === 'en'; } catch {}
   const t = (zh, en) => english ? en : zh;
@@ -172,11 +174,26 @@
       if (row.game === 'knife') $('slip-next')?.focus();
     });
   }
+  function dayLabel(day) {
+    const [y, m, d] = day.split('-').map(Number);
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return english ? d + ' ' + months[m - 1] + (y === Number(store.today().slice(0, 4)) ? '' : ' ' + y) : (y === Number(store.today().slice(0, 4)) ? '' : y + ' 年 ') + m + ' 月 ' + d + ' 日';
+  }
   function ranking(rows) {
-    title(t('攤位排行榜','Booth rankings'));
-    panel.innerHTML = `<div class="ranking-intro"><p>${t('每款遊戲各自排名，取每位玩家在本機已核對的最高分。同分並列。','Each game shows every player’s best confirmed score on this device. Equal scores share a rank.')}</p>${document.fullscreenEnabled ? '<button type="button" id="display">'+t('全螢幕顯示','Full screen')+'</button>' : ''}</div><div class="ranks">${Object.keys(names).map(game => {
-      const leaders = store.leaderboard(rows, game);
-      return `<section class="rank-card"><h2>${gameName(game)}</h2>${leaders.length ? `<table><thead><tr><th>${t('名次','Rank')}</th><th>UID</th><th>${t('分數','Score')}</th></tr></thead><tbody>${leaders.map(r => `<tr class="${r.rank === 1 ? 'first' : ''}"><td>#${r.rank}</td><td>${esc(r.player)}</td><td>${r.score.toLocaleString()}</td></tr>`).join('')}</tbody></table>` : `<p>${t('等候第一個已確認的成績。','Waiting for the first confirmed score.')}</p>`}</section>`;
+    const today = store.today();
+    const day = store.validDay(rankingDay) ? rankingDay : today;
+    const past = day !== today;
+    const earlier = store.days(rows).filter(item => item !== today);
+    if (past && !earlier.includes(day)) earlier.push(day);
+    earlier.sort().reverse();
+    title(past ? t('之前紀錄 · ','Earlier rankings · ') + dayLabel(day) : t('今日排行榜','Today’s rankings'));
+    const dayLinks = earlier.length ? `<nav class="rank-days" aria-label="${t('選擇日期','Choose a day')}"><a href="?view=ranking"${past ? '' : ' aria-current="page"'}>${t('今日','Today')} · ${dayLabel(today)}</a><span>${t('之前紀錄','Earlier')}</span>${earlier.map(item => `<a href="?view=ranking&amp;day=${item}"${item === day ? ' aria-current="page"' : ''}>${dayLabel(item)}</a>`).join('')}</nav>` : '';
+    const intro = past
+      ? `<p class="rank-archive">${t('這是 ' + dayLabel(day) + ' 的排行榜，只供查閱。','These are the rankings from ' + dayLabel(day) + ', for reference only.')} <a href="?view=ranking">${t('返回今日排行榜','Back to today’s rankings')}</a></p>`
+      : `<p>${t('只計算今日（香港時間）的成績。每款遊戲各自排名，取每位玩家在本機已核對的最高分。同分並列。','Only today’s scores (Hong Kong time) count. Each game shows every player’s best confirmed score on this device. Equal scores share a rank.')}</p>`;
+    panel.innerHTML = `${dayLinks}<div class="ranking-intro">${intro}${document.fullscreenEnabled ? '<button type="button" id="display">'+t('全螢幕顯示','Full screen')+'</button>' : ''}</div><div class="ranks">${Object.keys(names).map(game => {
+      const leaders = store.leaderboard(rows, game, day);
+      return `<section class="rank-card"><h2>${gameName(game)}</h2>${leaders.length ? `<table><thead><tr><th>${t('名次','Rank')}</th><th>UID</th><th>${t('分數','Score')}</th></tr></thead><tbody>${leaders.map(r => `<tr class="${r.rank === 1 ? 'first' : ''}"><td>#${r.rank}</td><td>${esc(r.player)}</td><td>${r.score.toLocaleString()}</td></tr>`).join('')}</tbody></table>` : `<p>${past ? t('當日沒有已確認的成績。','No confirmed scores that day.') : t('等候今日第一個已確認的成績。','Waiting for today’s first confirmed score.')}</p>`}</section>`;
     }).join('')}</div>`;
     if ($('display')) $('display').onclick = async () => {
       try { await document.documentElement.requestFullscreen(); }
@@ -195,18 +212,26 @@
       onSubmit('unlock', async form => { if (await authorized(form)) { staffOpen = true; render(); } });
       return;
     }
-    const rows = store.records(localStorage);
+    const all = store.records(localStorage);
+    const today = store.today();
+    const shown = staffDay || today;
+    const rows = shown === 'all' ? all : all.filter(r => store.dayOf(r.finished) === shown);
+    const dayOptions = [today, ...store.days(all).filter(item => item !== today)];
+    const dayPicker = `<label class="staff-day">${t('顯示日期','Show day')}<select id="staff-day">${dayOptions.map(item => `<option value="${item}"${item === shown ? ' selected' : ''}>${item === today ? t('今日','Today') + ' · ' : ''}${dayLabel(item)}</option>`).join('')}<option value="all"${shown === 'all' ? ' selected' : ''}>${t('全部日期','All days')}</option></select></label>`;
     panel.innerHTML = `<div class="station-actions"><button id="export">${t('匯出全部成績 CSV','Export all scores as CSV')}</button><button id="lock">${t('鎖定','Lock')}</button></div>
     <details class="station-card"><summary>${t('合併不同裝置的成績','Combine scores from other devices')}</summary><p>${t('選取其他攤位裝置匯出的原始 CSV。相同的局數只會計算一次。','Choose original CSV exports from the other booth devices. Each attempt is counted once.')}</p>
     <form id="merge"><label>${t('攤位 CSV 檔案','Booth CSV files')}<input type="file" name="files" accept=".csv,text/csv" required multiple></label>${submit(t('合併到本機排行榜','Merge into this device’s rankings'))}</form></details><p id="import-status" role="status"></p>
-    <div class="staff-table"><table><thead><tr><th>UID</th><th>${t('遊戲','Game')}</th><th>${t('分數','Score')}</th><th>${t('後測','Post-test')}</th></tr></thead><tbody>${rows.map(r => {
+    ${dayPicker}<p class="staff-count">${t('共 ' + rows.length + ' 筆','Showing ' + rows.length)}${shown === 'all' ? '' : ' · <a href="?view=ranking' + (shown === today ? '' : '&amp;day=' + shown) + '" target="_blank" rel="noopener">' + t('查看當日排行榜 ↗','Open that day’s rankings ↗') + '</a>'}</p>
+    <div class="staff-table"><table><thead><tr><th>${t('時間','Time')}</th><th>UID</th><th>${t('遊戲','Game')}</th><th>${t('分數','Score')}</th><th>${t('後測','Post-test')}</th></tr></thead><tbody>${rows.map(r => {
       let status = t('已核對','Confirmed');
       if (!store.validUID(r.uid)) status = t('舊格式 UID（已封存）','Archived UID');
       else if (!r.confirmed) status = `<a href="?review=${encodeURIComponent(r.id)}">${t('待核對','Review pending score')}</a>`;
-      return `<tr><td>${esc(r.uid)}</td><td>${gameName(r.game)}</td><td>${r.score}</td><td>${status}</td></tr>`;
+      const when = new Date(r.finished).toLocaleString('en-GB', {timeZone: 'Asia/Hong_Kong', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'});
+      return `<tr><td>${esc(when)}</td><td>${esc(r.uid)}</td><td>${gameName(r.game)}</td><td>${r.score}</td><td>${status}</td></tr>`;
     }).join('')}</tbody></table></div>`;
     $('export').onclick = () => exportCSV(store.records(localStorage));
-    $('lock').onclick = () => { staffOpen = false; render(); };
+    $('lock').onclick = () => { staffOpen = false; staffDay = ''; render(); };
+    $('staff-day').onchange = event => { staffDay = event.target.value === today ? '' : event.target.value; render(); };
     onSubmit('merge', async form => {
       const files = await Promise.all(Array.from(form.elements.files.files, file => file.text()));
       try {
@@ -252,5 +277,9 @@
       location.replace(link.href);
     }
   });
+  if (view === 'ranking' && !store.validDay(rankingDay)) {
+    let shownDay = store.today();
+    setInterval(() => { if (store.today() !== shownDay) { shownDay = store.today(); render(); } }, 60000);
+  }
   render();
 })();
