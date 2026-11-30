@@ -84,22 +84,10 @@ export function renderQuestion(container, { day, en, choice, locked, revealed, r
   const note = en ? day.noteEn : day.noteZh;
   if (note) container.append(node('p', 'check-in-note', note));
   if (!revealed || !reveal) {
-    const immediateReveal = day.n === 1 || day.n === 21;
-    container.append(node('p', 'check-in-waiting', submitted
-      ? (en
-        ? (immediateReveal
-          ? 'Your answer has been saved. Reload the page to view the explanation.'
-          : 'Submitted. The correct answer and explanation are published at 6:00am Hong Kong time tomorrow.')
-        : (immediateReveal
-          ? '你的答案已儲存。請重新整理頁面查看解說。'
-          : '答案已提交。正確答案及解釋於翌日早上 6 時公布。'))
-      : (en
-        ? (immediateReveal
-          ? 'Submit your choice to see the correct answer and explanation.'
-          : 'Choose one answer, then submit it. The correct answer is published at 6:00am Hong Kong time tomorrow.')
-        : (immediateReveal
-          ? '選擇並提交答案後，即可查看正確答案及解說。'
-          : '選擇一個答案，然後提交。正確答案於翌日早上 6 時公布。'))));
+    const waitingMessage = submitted
+      ? (en ? 'Your answer has been saved. Reload the page to view the explanation.' : '你的答案已儲存。請重新整理頁面查看解說。')
+      : (en ? 'Submit your choice to see the correct answer and explanation.' : '選擇並提交答案後，即可查看正確答案及解說。');
+    container.append(node('p', 'check-in-waiting', waitingMessage));
     return;
   }
   const matched = day.opts.find(option => option.k === reveal.letter);

@@ -52,7 +52,7 @@ test('check-in cannot be recorded by the old RPC that omits the answer', () => {
   assert.match(privateBody, /insert into public\.check_ins\(user_id, day_number, checked_in_at, student_confirmed, choice\)/);
 });
 
-test('a member can submit only the reopened day, reveal its answer, and retry without changing their choice', async t => {
+test('a member can submit all 21 days, reveal answered questions, and retry without changing their choice', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-30T01:00:00+08:00') });
   const db = await PGlite.create();
   try {
@@ -74,22 +74,26 @@ test('a member can submit only the reopened day, reveal its answer, and retry wi
     await db.exec(`
       insert into auth.users values ('11111111-1111-4111-8111-111111111111', 'qa@connect.hku.hk', now(), false);
       insert into private.check_in_answers
-        values (21, 'A', 'sample', '範例', 'sample', '來源', 'source', 'https://example.com', '重點', 'takeaway');
+        select day_number, 'A', 'sample', '範例', 'sample', '來源', 'source', 'https://example.com', '重點', 'takeaway'
+        from generate_series(1, 21) as days(day_number);
       set role authenticated;
       set request.jwt.claim.sub = '11111111-1111-4111-8111-111111111111';
     `);
     const { rows: schedule } = await db.query('select * from public.get_check_in_schedule()');
-    assert.equal(schedule.length, 21);
-    assert.deepEqual(schedule.filter(day => day.is_open).map(day => day.day_number), [21]);
-    const reveals = () => db.query('select day_number from public.get_check_in_reveals()');
+    const days = Array.from({ length: 21 }, (_, index) => index + 1);
+    assert.deepEqual(schedule, days.map(day_number => ({ day_number, is_open: true })));
+    const reveals = () => db.query('select day_number from public.get_check_in_reveals() order by day_number');
     assert.deepEqual((await reveals()).rows, []);
     const submit = (day, choice) => db.query('select * from public.submit_check_in($1, true, $2)', [day, choice]);
-    await assert.rejects(submit(20, 'A'), { message: 'check_in_day_closed' });
-    const { rows: saved } = await submit(21, 'B');
-    assert.equal(saved[0].choice, 'B');
-    assert.deepEqual((await reveals()).rows, [{ day_number: 21 }]);
-    assert.deepEqual((await submit(21, 'C')).rows, saved);
-    assert.deepEqual((await db.query('select day_number, choice from public.check_ins')).rows, [{ day_number: 21, choice: 'B' }]);
+    await assert.rejects(submit(22, 'A'), { message: 'check_in_day_invalid' });
+    for (const day of days) {
+      const { rows: [saved] } = await submit(day, 'B');
+      assert.equal(saved.day_number, day);
+      assert.equal(saved.choice, 'B');
+      assert.deepEqual((await submit(day, 'C')).rows, [saved]);
+      assert.deepEqual((await reveals()).rows, days.slice(0, day).map(day_number => ({ day_number })));
+    }
+    assert.equal((await db.query('select count(*)::int as total from public.check_ins')).rows[0].total, 21);
   } finally {
     await db.close();
   }

@@ -1,5 +1,6 @@
 /* Traditional Chinese originals and English translations for account, hub and questionnaire pages. */
 window.FuLamI18n.register({
+ '全部 21 日已開放':'All 21 days are open',
  '你的答案已儲存。':'Your answer has been saved.',
  '選擇已開放的日期打卡，或點選已提交答案的日期查閱解答。':'Choose an open day to check in, or revisit a day you answered to read its explanation when available.',
  '防機械人驗證':'Bot verification','重新發送的防機械人驗證':'Bot verification for resending','正在載入安全驗證…':'Loading security check…','請完成安全驗證。':'Please complete the security check.','安全驗證未能載入，請重新整理頁面再試。':'Security check could not load. Please refresh the page and try again.',
