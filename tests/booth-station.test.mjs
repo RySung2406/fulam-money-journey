@@ -137,3 +137,21 @@ test('Older device records and CSVs retain their confirmation, while previous-fo
   assert.equal(leaders.length,1);
   assert.equal(leaders[0].player,'•••• 4455');
 });
+
+test('Rankings can be limited to one Hong Kong day, keeping earlier days for reference', () => {
+  const d = device();
+  const mark = (id, uid, score, finished) => d.localStorage.setItem(d.api.prefix + id, JSON.stringify({id, game:'knife', uid, score, finished, confirmed:true}));
+  mark(webcrypto.randomUUID(), '3030000001', 900, '2026-11-20T08:00:00.000Z');
+  mark(webcrypto.randomUUID(), '3030000002', 400, '2026-11-29T16:30:00.000Z');
+  mark(webcrypto.randomUUID(), '3030000003', 300, '2026-11-30T03:00:00.000Z');
+  const rows = d.api.records(d.localStorage);
+  assert.equal(d.api.dayOf('2026-11-29T16:30:00.000Z'), '2026-11-30');
+  assert.equal(d.api.today(new Date('2026-11-29T16:30:00.000Z')), '2026-11-30');
+  assert.deepEqual(Array.from(d.api.days(rows)), ['2026-11-30', '2026-11-20']);
+  assert.deepEqual(Array.from(d.api.leaderboard(rows, 'knife', '2026-11-30'), r => r.score), [400, 300]);
+  assert.deepEqual(Array.from(d.api.leaderboard(rows, 'knife', '2026-11-20'), r => r.score), [900]);
+  assert.equal(d.api.leaderboard(rows, 'knife').length, 3);
+  assert.equal(d.api.leaderboard(rows, 'knife', '2026-11-21').length, 0);
+  assert(d.api.validDay('2026-11-20'));
+  assert(!d.api.validDay('2026-11-20<script>'));
+});

@@ -182,3 +182,16 @@ body:has(.slice-receipt) #language{
 .slice-receipt .play{background:#174c47;color:#fff5d9}
 .slice-receipt .play:hover{background:#113b3a}
 .slip-actions .play{margin:6px 0;padding-inline:20px}
+
+.rank-days{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 16px}
+.rank-days span{margin-left:8px;color:var(--muted);font-size:14px;font-weight:700}
+.rank-days a{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;border:1px solid var(--line);border-radius:999px;background:var(--booth-ivory);color:var(--green);font-weight:700;text-decoration:none}
+.rank-days a:hover{border-color:var(--green)}
+.rank-days a[aria-current="page"]{border-color:var(--green);background:var(--green);color:#fffef8}
+.rank-archive{padding:10px 14px;border-left:4px solid var(--booth-berry);background:#f6ece6;border-radius:8px}
+.rank-archive a{color:var(--green);font-weight:700;text-underline-offset:4px}
+.staff-day{display:grid;gap:4px;max-width:320px;margin-top:14px;font-weight:700}
+.staff-day select{min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fffef8;color:var(--green);font:inherit}
+.staff-count{margin:8px 0;color:var(--muted);font-size:14px}
+.staff-count a{color:var(--green);font-weight:700}
+:fullscreen .rank-days{display:none}
