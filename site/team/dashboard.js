@@ -26,8 +26,8 @@ const todayHK = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/H
 const cap = (word) => word[0].toUpperCase() + word.slice(1);
 const pval = (p) => (p < 0.001 ? '< 0.001' : '= ' + fmt(p, 3));
 
-// Christmas look only on request: ?theme=christmas.
-const christmas = new URLSearchParams(location.search).get('theme') === 'christmas';
+// Christmas look only on request: ?theme=christmas (or #christmas, for viewers that drop query strings).
+const christmas = new URLSearchParams(location.search).get('theme') === 'christmas' || location.hash === '#christmas';
 if (christmas) document.documentElement.dataset.theme = 'christmas';
 
 function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
