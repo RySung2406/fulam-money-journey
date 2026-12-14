@@ -27,6 +27,37 @@ const signed = (n, digits = 2) => (n >= 0 ? '+' : '−') + Math.abs(n).toFixed(d
 const shortDate = (iso) => new Date(iso + 'T00:00:00+08:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Hong_Kong' });
 const todayHK = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Hong_Kong' });
 
+// Seasonal theme: Christmas through December (HK time). ?theme=christmas forces it on, ?theme=default off.
+const themeParam = new URLSearchParams(location.search).get('theme');
+if (themeParam === 'christmas' || (themeParam !== 'default' && todayHK().slice(5, 7) === '12')) document.documentElement.dataset.theme = 'christmas';
+
+// Decorative SVGs (aria-hidden). The tree is a stacked bar chart with a star on top.
+const TREE_ROWS = [22, 38, 54, 70, 86, 102, 118];
+const TREE_BALLS = [[1, 70, 'b'], [2, 86, 'g'], [3, 54, 'c'], [3, 98, 'b'], [4, 62, 'g'], [4, 104, 'b'], [5, 40, 'b'], [5, 84, 'c'], [6, 28, 'g'], [6, 66, 'b'], [6, 118, 'g']];
+const XMAS_COLORS = { b: '#d4505c', g: '#e2c37a', c: '#f3ede0' };
+const XMAS_TREE = `<svg class="tree" viewBox="0 0 150 160" aria-hidden="true">
+  <polygon points="75,4 78,13 87,13 80,18 83,27 75,21 67,27 70,18 63,13 72,13" fill="#e2c37a"/>
+  ${TREE_ROWS.map((w, i) => `<rect x="${75 - w / 2}" y="${30 + 16 * i}" width="${w}" height="12" rx="4" fill="${i % 2 ? '#3a7d58' : '#2f6b4a'}"/>`).join('')}
+  ${TREE_BALLS.map(([row, x, c]) => `<circle cx="${x}" cy="${36 + 16 * row}" r="3.2" fill="${XMAS_COLORS[c]}"/>`).join('')}
+  <rect x="68" y="142" width="14" height="18" rx="2" fill="#8a6a2a"/>
+</svg>`;
+const XMAS_BAUBLES = `<svg class="baubles" viewBox="0 0 170 96" aria-hidden="true">
+  ${[[20, 34, 11, 'b'], [62, 58, 13, 'g'], [104, 26, 9, 'c'], [146, 46, 12, 'b']].map(([x, len, r, c]) => `
+  <line x1="${x}" y1="0" x2="${x}" y2="${len}" stroke="#c79032" stroke-opacity=".55" stroke-width="1"/>
+  <rect x="${x - 3}" y="${len}" width="6" height="5" rx="1" fill="#c79032"/>
+  <circle cx="${x}" cy="${len + 5 + r}" r="${r}" fill="${XMAS_COLORS[c]}"/>
+  <ellipse cx="${x - r / 3}" cy="${len + 5 + r * 0.6}" rx="${r / 4}" ry="${r / 6}" fill="#fff" fill-opacity=".35"/>`).join('')}
+</svg>`;
+const XMAS_HOLLY = `<svg class="holly" viewBox="0 0 40 30" aria-hidden="true">
+  <ellipse cx="12" cy="18" rx="11" ry="5" transform="rotate(-25 12 18)" fill="#3a7d58"/>
+  <ellipse cx="28" cy="18" rx="11" ry="5" transform="rotate(25 28 18)" fill="#2f6b4a"/>
+  <circle cx="20" cy="12" r="3.4" fill="#d4505c"/><circle cx="15.5" cy="9" r="3" fill="#d4505c"/><circle cx="24" cy="8.5" r="2.8" fill="#b8404c"/>
+</svg>`;
+const XMAS_DRIFT = `<svg class="xmas xmas-drift" viewBox="0 0 1200 46" preserveAspectRatio="none" aria-hidden="true">
+  <path d="M0 46V30C150 12 300 34 450 22S750 6 900 24S1100 14 1200 26V46Z" fill="#f3ede0" fill-opacity=".06"/>
+  <path d="M0 46V38C200 26 380 44 600 34S1000 28 1200 36V46Z" fill="#f3ede0" fill-opacity=".09"/>
+</svg>`;
+
 function css(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
@@ -239,6 +270,12 @@ function render(d, mode) {
   </div></header>
 
   <div class="wrap">
+    <div class="xmas xmas-banner">
+      <p class="eyebrow">Season’s edition · 聖誕版</p>
+      <h2>${XMAS_HOLLY}Merry Christmas <span class="zh">聖誕快樂</span></h2>
+      <p>Thank you, team. The outcome report is due ${shortDate(REPORT_DUE)}${daysLeft >= 0 ? ` (${daysLeft === 0 ? 'today' : `${daysLeft} day${daysLeft === 1 ? '' : 's'} left`})` : ''}; here is where the term landed.</p>
+      ${XMAS_BAUBLES}${XMAS_TREE}
+    </div>
     <div class="lead">
       <div>
         <h1>Reached ${r.unique_students} students and lifted self-rated scores from ${fmt(total.pre)} to ${fmt(total.post)}, but the 21-day habit is not shown.</h1>
@@ -384,7 +421,7 @@ function render(d, mode) {
       </div></details>
     </div></section>
 
-    <footer><div class="wrap">Aggregates only, from <code>public.team_dashboard()</code>; raw rows stay in the private <code>dashboard_private</code> schema. Staff and test UIDs excluded: ${d.excluded_uids}. Built with Apache ECharts.</div></footer>
+    <footer>${XMAS_DRIFT}<div class="wrap">Aggregates only, from <code>public.team_dashboard()</code>; raw rows stay in the private <code>dashboard_private</code> schema. Staff and test UIDs excluded: ${d.excluded_uids}. Built with Apache ECharts.</div></footer>
   </main>`;
 
   drawCharts(d);

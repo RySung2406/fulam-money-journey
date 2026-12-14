@@ -195,3 +195,71 @@ section h2 { font-weight: 700; font-size: clamp(1.4rem, 2.4vw, 1.8rem); }
 details.tables summary { color: var(--accent); }
 footer { border-top: 1px solid var(--line); }
 @media (max-width: 600px) { .kpis { gap: 10px; } .kpi { padding: 14px; } .card { padding: 16px; } }
+
+/* ---- Christmas theme: on through December (HK time) or with ?theme=christmas; ?theme=default turns it off.
+   Chart palette validated on #13231b: cranberry #d4505c, gold #c79032, frost #4c99d8 (CVD and contrast pass). ---- */
+@font-face { font-family: "DM Serif Display"; font-weight: 400; font-display: swap; src: url("fonts/dm-serif-display-latin-400-normal.woff2") format("woff2"); }
+:root[data-theme="christmas"] {
+  --page: #0c1712; --surface: #13231b; --panel: #1a2e24;
+  --ink: #f3ede0; --muted: #a9b8aa; --faint: #74897b;
+  --rule: #2a4234; --line: #24392e; --grid: #203529;
+  --accent: #e2c37a; --gold: #c79032; --gold-2: #e2c37a; --berry: #d4505c;
+  --series-1: #d4505c; --series-2: #c79032; --series-3: #4c99d8; --neutral: #3a5646;
+  --good: #6cc58f; --warn: #e9a23b; --bad: #ef7a7a;
+  --good-bg: rgba(108,197,143,.12); --warn-bg: rgba(233,162,59,.12); --bad-bg: rgba(239,122,122,.12);
+  --hero: #13231b; --hero-ink: #f3ede0; --hero-muted: #a9b8aa; --hero-grid: #203529; --hero-s1: #d4505c; --hero-s2: #c79032;
+  --serif: "DM Serif Display", Georgia, "Noto Serif TC", serif;
+}
+[data-theme="christmas"] body {
+  background:
+    radial-gradient(900px 420px at 85% -8%, rgba(212,80,92,.16), transparent 62%),
+    radial-gradient(700px 380px at 8% 0%, rgba(199,144,50,.10), transparent 60%),
+    var(--page);
+}
+/* Light, static snow over the top band only */
+[data-theme="christmas"] .hero { position: relative; }
+[data-theme="christmas"] .hero::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 560px; pointer-events: none; opacity: .5;
+  background-image:
+    radial-gradient(1.6px 1.6px at 20px 30px, #f3ede0 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 90px 110px, #f3ede0 50%, transparent 51%),
+    radial-gradient(2px 2px at 150px 60px, #f3ede0 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 210px 150px, #f3ede0 50%, transparent 51%);
+  background-size: 240px 180px;
+  -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent);
+}
+[data-theme="christmas"] .masthead { background: rgba(12,23,18,.72); border-bottom: 1px solid rgba(199,144,50,.35); }
+[data-theme="christmas"] .masthead b::before { border-radius: 0; background: var(--gold);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); }
+[data-theme="christmas"] .lead h1,
+[data-theme="christmas"] section h2 { font-family: var(--serif); font-weight: 400; letter-spacing: 0; }
+[data-theme="christmas"] .lead h1 { line-height: 1.08; }
+[data-theme="christmas"] .lead h1 em { font-style: normal; color: var(--gold-2); }
+[data-theme="christmas"] .meter > span { background: linear-gradient(90deg, #a8741f, var(--gold-2)); }
+[data-theme="christmas"] .kpi { border-top: 2px solid rgba(212,80,92,.55); }
+[data-theme="christmas"] .nav { background: rgba(12,23,18,.86); }
+[data-theme="christmas"] .nav a:hover, [data-theme="christmas"] .nav a:focus-visible { border-bottom-color: var(--gold); }
+[data-theme="christmas"] .timeline li.today-line { border-bottom-color: var(--gold); color: var(--gold-2); }
+[data-theme="christmas"] .button { background: var(--berry); }
+
+/* Greeting banner: holly, hanging baubles, and a tree drawn as a bar chart */
+.xmas { display: none; }
+[data-theme="christmas"] .xmas { display: block; }
+.xmas-banner { position: relative; overflow: hidden; margin-top: 22px; padding: 26px 210px 24px 28px; border-radius: var(--radius);
+  border: 1px solid rgba(199,144,50,.35);
+  background: linear-gradient(115deg, rgba(212,80,92,.16), rgba(19,35,27,.6) 46%, rgba(199,144,50,.10)); }
+.xmas-banner .eyebrow { font-size: .74rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--gold-2); }
+.xmas-banner h2 { font-family: var(--serif); font-weight: 400; font-size: clamp(1.9rem, 3.6vw, 2.7rem); line-height: 1.05; margin: 6px 0 8px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.xmas-banner h2 .zh { font-family: inherit; color: var(--gold-2); font-size: .62em; margin: 0; }
+.xmas-banner p { color: var(--muted); max-width: 58ch; font-size: .95rem; }
+.xmas-banner .holly { width: 40px; height: 30px; flex: none; }
+.xmas-banner .tree { position: absolute; right: 34px; bottom: 0; width: 150px; height: 160px; }
+.xmas-banner .baubles { position: absolute; top: 0; right: 210px; width: 170px; height: 96px; }
+footer { position: relative; }
+.xmas-drift { position: absolute; left: 0; right: 0; bottom: 0; height: 46px; width: 100%; pointer-events: none; }
+@media (max-width: 760px) {
+  .xmas-banner { padding: 22px 20px 150px; }
+  .xmas-banner .tree { right: 50%; transform: translateX(50%); width: 120px; height: 130px; }
+  .xmas-banner .baubles { right: 12px; width: 120px; height: 70px; }
+}
+@media (forced-colors: active) { .xmas-banner svg { forced-color-adjust: none; } }
