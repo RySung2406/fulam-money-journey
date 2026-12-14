@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { wilcoxonSignedRank, median, binChanges, foldSmall, normalCdf } from '../site/team/dashboard-stats.js';
 
 test('normal CDF matches known values', () => {
@@ -40,4 +40,22 @@ test('team page is private, loads only local scripts and holds no data', () => {
   const js = readFileSync(new URL('../site/team/dashboard.js', import.meta.url), 'utf8');
   assert.match(js, /rpc\('team_dashboard'\)/);
   assert.doesNotMatch(js, /service_role|\b30\d{8}\b|@connect\.hku\.hk/);
+});
+
+test('team page fonts are self-hosted and every font file exists', () => {
+  const html = readFileSync(new URL('../site/team/index.html', import.meta.url), 'utf8');
+  assert.match(html, /href="fonts\.css/);
+  assert.doesNotMatch(html, /fonts\.googleapis|fonts\.gstatic/);
+  const fontsCss = readFileSync(new URL('../site/team/fonts.css', import.meta.url), 'utf8');
+  const urls = [...fontsCss.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]);
+  assert.ok(urls.length > 100, 'Inter and the Noto Sans TC chunks are listed');
+  for (const url of urls) assert.ok(existsSync(new URL(`../site/team/${url}`, import.meta.url)), `missing ${url}`);
+  assert.match(fontsCss, /font-family: 'Inter'/);
+  assert.match(fontsCss, /font-family: 'Noto Sans TC'/);
+});
+
+test('Christmas theme is opt-in only', () => {
+  const js = readFileSync(new URL('../site/team/dashboard.js', import.meta.url), 'utf8');
+  assert.match(js, /get\('theme'\) === 'christmas'/);
+  assert.doesNotMatch(js, /slice\(5, 7\) === '12'/, 'no automatic December switch');
 });

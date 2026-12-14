@@ -3,6 +3,9 @@
 // Every figure on the page comes from that RPC (hand-kept numbers live in dashboard_private.facts).
 // A JSON snapshot in <script id="dashboard-snapshot" type="application/json"> takes the
 // place of the RPC for offline previews; the page never holds row-level personal data.
+//
+// Views (hash routes): #overview shows the KPIs and one summary card per area; each card
+// opens its detail view (#reach, #checkins, #booth, #survey). #notes holds report notes.
 import { createClient } from '@supabase/supabase-js';
 import * as echarts from 'echarts/core';
 import { BarChart, LineChart } from 'echarts/charts';
@@ -14,8 +17,10 @@ import { wilcoxonSignedRank, median, binChanges, foldSmall } from './dashboard-s
 echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, MarkLineComponent, AriaComponent, SVGRenderer]);
 
 const REPORT_DUE = '2026-12-15';
+const VIEWS = ['overview', 'reach', 'checkins', 'booth', 'survey', 'notes'];
 const app = document.getElementById('app');
-const charts = [];
+const charts = new Map();
+let chartSpecs = {};
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (part, whole, digits = 0) => (whole ? (100 * part / whole).toFixed(digits) : '0') + '%';
@@ -25,6 +30,7 @@ const shortDate = (iso) => new Date(iso + 'T00:00:00+08:00').toLocaleDateString(
 const todayHK = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Hong_Kong' });
 const cap = (word) => word[0].toUpperCase() + word.slice(1);
 const pval = (p) => (p < 0.001 ? '< 0.001' : '= ' + fmt(p, 3));
+const sum = (rows, i = 1) => rows.reduce((a, r) => a + r[i], 0);
 
 // Christmas look only on request: ?theme=christmas (or #christmas, for viewers that drop query strings).
 const christmas = new URLSearchParams(location.search).get('theme') === 'christmas' || location.hash === '#christmas';
@@ -42,7 +48,7 @@ function base(p, extra = {}) {
     animationDuration: 400,
     aria: { enabled: true },
     textStyle: { fontFamily: css('--font'), color: p.muted },
-    grid: { left: 4, right: 12, top: 16, bottom: 4, containLabel: true },
+    grid: { left: 4, right: 12, top: 18, bottom: 4, containLabel: true },
     tooltip: {
       trigger: 'axis', backgroundColor: p.raise, borderColor: p.border, borderWidth: 1, padding: [8, 10],
       textStyle: { color: p.ink, fontSize: 12, fontFamily: css('--font') }, extraCssText: 'border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.4);'
@@ -51,8 +57,11 @@ function base(p, extra = {}) {
   };
 }
 const axisLabel = (p, extra = {}) => ({ color: p.faint, fontSize: 11, ...extra });
+const catAxis = (p, data, extra = {}) => ({ type: 'category', data, axisTick: { show: false }, axisLine: { lineStyle: { color: p.border } }, axisLabel: axisLabel(p, { hideOverlap: true }), ...extra });
+const valAxis = (p, extra = {}) => ({ type: 'value', splitLine: { lineStyle: { color: p.grid } }, axisLabel: axisLabel(p), ...extra });
+const barStyle = (color) => ({ color, borderRadius: [3, 3, 0, 0] });
 
-// Every calendar date from the first to the last answer, so quiet days show as zero.
+// Every calendar date from the first to the last row, so quiet days show as zero.
 function fillDates(rows) {
   if (!rows.length) return [];
   const byDate = new Map(rows.map((r) => [r[0], r]));
@@ -66,19 +75,22 @@ function fillDates(rows) {
   return out;
 }
 
-function chartOptions(d, p, boothDays) {
-  const days = fillDates(d.website.by_date);
-  const rows = [...d.survey.constructs].reverse();
+function chartOptions(d, p, ctx) {
+  const { days, boothDays, threshold } = ctx;
+  const w = d.website; const s = d.survey;
+  const rows = [...s.constructs].reverse();
+  const bins = binChanges(s.total_diffs);
+  let running = 0;
+  const signups = fillDates(w.signups_by_day).map(([date, n]) => [date, (running += n)]);
   return {
     checkins: base(p, {
       tooltip: { ...base(p).tooltip, axisPointer: { type: 'line', lineStyle: { color: p.faint, type: 'dashed' } },
         formatter: (items) => { const [date, answers, people] = days[items[0].dataIndex];
           return `<b>${shortDate(date)}</b>${boothDays.has(date) ? ' · booth day' : ''}<br>${answers} answers · ${people} people`; } },
-      xAxis: { type: 'category', boundaryGap: false, data: days.map((x) => shortDate(x[0])), axisTick: { show: false },
-        axisLine: { lineStyle: { color: p.border } }, axisLabel: axisLabel(p, { hideOverlap: true }) },
-      yAxis: { type: 'value', splitLine: { lineStyle: { color: p.grid } }, axisLabel: axisLabel(p) },
+      xAxis: catAxis(p, days.map((x) => shortDate(x[0])), { boundaryGap: false }),
+      yAxis: valAxis(p),
       series: [{
-        type: 'line', name: 'Answers', data: days.map((x) => x[1]), smooth: false, showSymbol: true,
+        type: 'line', name: 'Answers', data: days.map((x) => x[1]), showSymbol: true,
         symbol: 'circle', symbolSize: (v, params) => (boothDays.has(days[params.dataIndex][0]) ? 9 : 0),
         lineStyle: { width: 2, color: p.accent }, itemStyle: { color: p.accent, borderColor: p.card, borderWidth: 2 },
         areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: p.accent + '40' }, { offset: 1, color: p.accent + '00' }]) },
@@ -88,16 +100,42 @@ function chartOptions(d, p, boothDays) {
           data: days.filter((x) => boothDays.has(x[0])).map((x) => ({ xAxis: shortDate(x[0]) })) }
       }]
     }),
+    byDay: base(p, {
+      tooltip: { ...base(p).tooltip, axisPointer: { type: 'shadow', shadowStyle: { color: p.grid } } },
+      xAxis: catAxis(p, w.by_day.map((x) => `D${x[0]}`)),
+      yAxis: valAxis(p),
+      series: [{ type: 'bar', name: 'People', barMaxWidth: 18,
+        data: w.by_day.map((x) => ({ value: x[1], itemStyle: barStyle(x[0] <= threshold ? p.accent : p.neutral) })),
+        markLine: { symbol: 'none', silent: true, lineStyle: { color: p.faint, type: 'dashed', width: 1 },
+          label: { show: true, position: 'insideEndTop', color: p.faint, fontSize: 10, formatter: `Prize line D${threshold}` },
+          data: [{ xAxis: `D${threshold}` }] } }]
+    }),
     survey: base(p, {
       grid: { left: 4, right: 36, top: 4, bottom: 4, containLabel: true },
       tooltip: { ...base(p).tooltip, axisPointer: { type: 'shadow', shadowStyle: { color: p.grid } }, valueFormatter: (v) => fmt(v) },
-      xAxis: { type: 'value', min: 1, max: 5, interval: 1, splitLine: { lineStyle: { color: p.grid } }, axisLabel: axisLabel(p) },
-      yAxis: { type: 'category', data: rows.map((c) => cap(c.key)), axisTick: { show: false }, axisLine: { show: false }, axisLabel: axisLabel(p, { color: p.muted, fontSize: 12 }) },
-      series: [['Pre', 'pre', p.neutral], ['Post', 'post', p.accent]].map(([name, key, color]) => ({
+      xAxis: valAxis(p, { min: 1, max: 5, interval: 1 }),
+      yAxis: catAxis(p, rows.map((c) => cap(c.key)), { axisLine: { show: false }, axisLabel: axisLabel(p, { color: p.muted, fontSize: 12 }) }),
+      series: [['Before', 'pre', p.neutral], ['After', 'post', p.accent]].map(([name, key, color]) => ({
         type: 'bar', name, data: rows.map((c) => c[key]), barWidth: 10, barGap: '40%',
         itemStyle: { color, borderRadius: [0, 3, 3, 0] },
         label: { show: true, position: 'right', color: key === 'post' ? p.ink : p.faint, fontSize: 11, formatter: (x) => fmt(x.value) }
       }))
+    }),
+    changes: base(p, {
+      tooltip: { ...base(p).tooltip, axisPointer: { type: 'shadow', shadowStyle: { color: p.grid } } },
+      xAxis: catAxis(p, bins.map((x) => x[0].replace(' to ', '…')), { axisLabel: axisLabel(p, { fontSize: 10, interval: 0 }) }),
+      yAxis: valAxis(p),
+      series: [{ type: 'bar', name: 'Students', barMaxWidth: 28,
+        data: bins.map(([, n, sign]) => ({ value: n, itemStyle: barStyle(sign > 0 ? p.accent : p.neutral) })),
+        label: { show: true, position: 'top', color: p.ink, fontSize: 11 } }]
+    }),
+    signups: base(p, {
+      tooltip: { ...base(p).tooltip, axisPointer: { type: 'line', lineStyle: { color: p.faint, type: 'dashed' } } },
+      xAxis: catAxis(p, signups.map((x) => shortDate(x[0])), { boundaryGap: false }),
+      yAxis: valAxis(p),
+      series: [{ type: 'line', name: 'Accounts', data: signups.map((x) => x[1]), showSymbol: false, step: 'end',
+        lineStyle: { width: 2, color: p.accent },
+        areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: p.accent + '30' }, { offset: 1, color: p.accent + '00' }]) } }]
     })
   };
 }
@@ -105,6 +143,8 @@ function chartOptions(d, p, boothDays) {
 // ---------- HTML pieces ----------
 const legend = (...items) => `<div class="legend">${items.map(([color, text, dot]) => `<span><i class="${dot ? 'dot' : ''}" style="background:var(${color})"></i>${text}</span>`).join('')}</div>`;
 const status = (kind, text) => `<span class="status ${kind}">${kind === 'good' ? '✓' : kind === 'warn' ? '!' : '✕'} ${esc(text)}</span>`;
+const head = (title, zh, sub = '') => `<div class="card-h"><h2>${title}<span class="zh">${zh}</span></h2>${sub ? `<p class="sub">${sub}</p>` : ''}</div>`;
+const chart = (id, label, cls = '') => `<div class="chart ${cls}" data-chart="${id}" role="img" aria-label="${esc(label)}"></div>`;
 
 function kpi(zh, en, value, note) {
   return `<div class="card kpi"><div class="kpi-label"><span class="zh">${zh}</span>${en}</div><div class="kpi-value">${value}</div><div class="kpi-note">${note}</div></div>`;
@@ -115,17 +155,55 @@ function funnel(stages) {
   return `<ol class="funnel">${stages.map((s, i) => `<li>
     <div class="f-head"><span>${s.zh}<span class="en">${s.en}</span></span><b>${s.n}</b></div>
     <div class="f-track"><span style="width:${(100 * s.n / top).toFixed(1)}%"></span></div>
-    <div class="f-note">${i ? `${pct(s.n, stages[i - 1].n)} of previous step · ${pct(s.n, top)} of all` : s.note}</div></li>`).join('')}</ol>`;
+    <div class="f-note">${i ? `${pct(s.n, stages[i - 1].n)} of previous step · ${pct(s.n, top)} of all` : esc(s.note || '')}</div></li>`).join('')}</ol>`;
 }
 
-function bars(rows) {
+function bars(rows, { muted = false } = {}) {
   const max = Math.max(1, ...rows.map((r) => r[1]));
-  return `<ul class="bars">${rows.map(([label, n, note]) => `<li><span>${esc(label)}</span><b>${esc(n)}${note ? `<small>${esc(note)}</small>` : ''}</b>
+  return `<ul class="bars${muted ? ' muted' : ''}">${rows.map(([label, n, note]) => `<li><span>${esc(label)}</span><b>${esc(n)}${note ? `<small>${esc(note)}</small>` : ''}</b>
     <div class="b-track"><span style="width:${(100 * n / max).toFixed(1)}%"></span></div></li>`).join('')}</ul>`;
 }
 
-function table(caption, head, rows) {
-  return `<table><caption>${esc(caption)}</caption><thead><tr>${head.map((h, i) => `<th${i ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td${i ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+function table(caption, header, rows) {
+  return `<table><caption>${esc(caption)}</caption><thead><tr>${header.map((h, i) => `<th${i ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td${i ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+const tables = (...items) => `<details class="card"><summary>Data tables<span class="zh">數據表</span><span class="sub">Every number behind this view</span></summary><div class="table-grid">${items.join('')}</div></details>`;
+
+// Small inline visuals for the overview cards (plain SVG/HTML, no chart library).
+function sparkline(values, marks) {
+  const max = Math.max(1, ...values); const n = Math.max(1, values.length - 1);
+  const pts = values.map((v, i) => [(i / n) * 300, 58 - (v / max) * 52]);
+  const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 300 62" preserveAspectRatio="none" aria-hidden="true">
+    <polygon points="0,62 ${line} 300,62" fill="var(--accent)" fill-opacity=".14"/>
+    <polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+    ${pts.filter((_, i) => marks[i]).map(([x, y]) => `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${y.toFixed(1)}" y2="62" stroke="var(--accent)" stroke-opacity=".5" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>`).join('')}
+  </svg>`;
+}
+function columns(rows) {
+  const max = Math.max(1, ...rows.map((r) => r[1]));
+  return `<div class="cols" aria-hidden="true">${rows.map(([label, n]) => `<div><span class="col-bar" style="height:${Math.max(4, 100 * n / max).toFixed(0)}%"></span><span class="col-label">${esc(label)}</span></div>`).join('')}</div>`;
+}
+function dumbbells(constructs) {
+  const x = (v) => ((v - 1) / 4 * 100).toFixed(1);
+  return `<ul class="dumbbells" aria-hidden="true">${constructs.map((c) => `<li><span>${esc(cap(c.key))}</span>
+    <span class="db-track"><span class="db-line" style="left:${x(Math.min(c.pre, c.post))}%;width:${Math.abs(x(c.post) - x(c.pre)).toFixed(1)}%"></span>
+    <i class="db-pre" style="left:${x(c.pre)}%"></i><i class="db-post" style="left:${x(c.post)}%"></i></span></li>`).join('')}</ul>`;
+}
+const meter = (value, target) => `<div class="meter" aria-hidden="true"><span style="width:${Math.min(100, 100 * value / (target || 1)).toFixed(1)}%"></span></div>`;
+
+function category(id, zh, en, big, unit, viz, facts) {
+  return `<a class="card cat" href="#${id}" aria-label="${esc(en)}: open details">
+    <div class="cat-h"><span class="cat-name">${zh}<span class="en">${en}</span></span><span class="go">Details<span aria-hidden="true"> →</span></span></div>
+    <div class="cat-big">${big}<small>${unit}</small></div>
+    <div class="cat-viz">${viz}</div>
+    <ul class="cat-facts">${facts.map(([v, label]) => `<li><b>${v}</b>${label}</li>`).join('')}</ul>
+  </a>`;
+}
+
+function detailHead(zh, en, sub) {
+  return `<div class="view-h"><a class="back" href="#overview"><span aria-hidden="true">←</span> Overview</a>
+    <h2>${en}<span class="zh">${zh}</span></h2><p class="sub">${sub}</p></div>`;
 }
 
 // ---------- Christmas decorations (aria-hidden SVG; the tree is a stacked bar chart) ----------
@@ -203,15 +281,20 @@ function render(d, mode) {
   const test = wilcoxonSignedRank(s.total_diffs);
   const delayed = wilcoxonSignedRank(s.delayed_diffs);
   const boothDays = new Set(b.sessions.map((x) => x[0]));
+  const days = fillDates(w.by_date);
   const boothAnswers = w.by_date.filter((x) => boothDays.has(x[0])).reduce((a, x) => a + x[1], 0);
-  const threshold = d.targets?.checkin_days?.value ?? 17;
-  const reached = w.at_least[String(threshold)] ?? w.at_least['17'] ?? 0;
+  const threshold = Number(d.targets?.checkin_days?.value ?? 17);
+  const reached = w.at_least[String(threshold)] ?? 0;
   const finished = w.at_least['21'] ?? 0;
   const multiDate = w.visit_dates_histogram.filter((x) => x[0] >= 7).reduce((a, x) => a + x[1], 0);
   const satisfied = s.satisfaction.filter((x) => x[0] >= 4).reduce((a, x) => a + x[1], 0);
-  const satTotal = s.satisfaction.reduce((a, x) => a + x[1], 0);
-  const wa = (d.channel_counts || []).filter((c) => c.channel === 'whatsapp').at(-1);
-  const ig = (d.channel_counts || []).filter((c) => c.channel === 'instagram').at(-1);
+  const satTotal = sum(s.satisfaction);
+  const gapTotal = (s.gap_hours.under_1h || 0) + (s.gap_hours['1h_to_7d'] || 0) + (s.gap_hours['7d_plus'] || 0);
+  const latest = (channel) => (d.channel_counts || []).filter((c) => c.channel === channel).at(-1);
+  const wa = latest('whatsapp'); const ig = latest('instagram');
+  const boothTarget = Number(d.targets?.booth_people?.value) || 0;
+  const communityTarget = Number(d.targets?.community_people?.value) || 0;
+  const threePlus = Object.entries(r.in_channels).filter(([k]) => Number(k) >= 3).reduce((a, [, n]) => a + n, 0);
   const facts = d.facts || {};
   const fact = (key) => facts[key]?.value;
   const today = todayHK();
@@ -225,8 +308,8 @@ function render(d, mode) {
     { zh: `${threshold} 課`, en: `Reached day ${threshold}`, n: reached },
     { zh: '21 課', en: 'Finished', n: finished }
   ];
-  const boothRows = b.by_game.map(([game, games, players]) => [game, players, `${games} games`]);
-  const sourceRows = foldSmall(s.channels, 5, 5);
+  const experience = ['No experience', 'Less than 1 year', '1–3 years', '3–5 years', 'More than 5 years'].filter((k) => k in s.invest_experience).map((k) => [k, s.invest_experience[k]]);
+  const interest = Object.entries(s.interest).sort((x, y) => y[1] - x[1]).map(([k, v]) => [k === 'Yes' ? 'Yes (no detail)' : k, v]);
 
   let milestones = ''; let todayShown = false;
   for (const m of d.milestones || []) {
@@ -244,136 +327,187 @@ function render(d, mode) {
       </div></div>
       <div class="due ${daysLeft <= 2 ? 'soon' : ''}"><b>${dueText}</b><span>${daysLeft > 0 ? 'to outcome report' : 'outcome report'} · ${shortDate(REPORT_DUE)}</span></div>
     </div>
-    <div class="wrap"><nav class="tabs" role="tablist" aria-label="Views">
-      <a href="#overview" role="tab" id="tab-overview" aria-controls="overview">Overview<span class="zh">總覽</span></a>
-      <a href="#notes" role="tab" id="tab-notes" aria-controls="notes">Report notes<span class="zh">報告備註</span></a>
+    <div class="wrap"><nav class="tabs" aria-label="Views">
+      <a href="#overview" data-tab="overview">Overview<span class="zh">總覽</span></a>
+      <a href="#notes" data-tab="notes">Report notes<span class="zh">報告備註</span></a>
     </nav></div>
   </header>
 
   <main class="wrap">
-    ${christmas ? `<section class="card xmas-banner" aria-label="Season's greetings">
-      <div class="xmas-text">
-        <p class="eyebrow">Season’s greetings · 聖誕版</p>
-        <h2>${HOLLY}Merry Christmas <span class="zh">聖誕快樂</span></h2>
-        <p>Thank you, team. Here is where the term landed.</p>
-      </div>
-      <div class="xmas-art" aria-hidden="true">${BAUBLES}${TREE}</div>
-    </section>` : ''}
-
-    <div class="panel" id="overview" role="tabpanel" aria-labelledby="tab-overview">
+    <div class="view" id="overview">
+      ${christmas ? `<section class="card xmas-banner" aria-label="Season's greetings">
+        <div class="xmas-text">
+          <p class="eyebrow">Season’s greetings · 聖誕版</p>
+          <h2>${HOLLY}Merry Christmas <span class="zh">聖誕快樂</span></h2>
+          <p>Thank you, team. Here is where the term landed.</p>
+        </div>
+        <div class="xmas-art" aria-hidden="true">${BAUBLES}${TREE}</div>
+      </section>` : ''}
       <div class="kpis">
         ${kpi('報名', 'Sign-ups', w.accounts, `${r.unique_students} unique students across all channels`)}
         ${kpi('總打卡', 'Check-ins', w.answers, `${pct(w.accuracy, 1)} correct · ${w.active} people`)}
         ${kpi('完成 21 日', 'Finished 21 days', finished, `${pct(finished, w.active)} of those who started`)}
         ${kpi('信心前後', 'Score before → after', `${fmt(total.pre)}<span class="arrow">→</span><span class="up">${fmt(total.post)}</span>`, `Self-rated total, 1–5 · ${s.paired} paired · p ${pval(test.p)}`)}
       </div>
-
-      <div class="row">
-        <section class="card span-8">
-          <div class="card-h"><h2>Daily check-ins<span class="zh">每日打卡</span></h2><p class="sub">${pct(boothAnswers, w.answers)} of answers came on ${boothDays.size} booth days</p></div>
-          <div class="chart" data-chart="checkins" role="img" aria-label="Check-in answers per calendar date, booth days marked"></div>
-          ${legend(['--accent', 'Answers per day'], ['--accent', 'Booth day', true])}
-        </section>
-        <section class="card span-4">
-          <div class="card-h"><h2>Funnel<span class="zh">轉化</span></h2><p class="sub">21-day programme</p></div>
-          ${funnel(stages)}
-        </section>
+      <div class="cats">
+        ${category('reach', '觸及', 'Reach', r.unique_students, 'unique students', columns(Object.entries(r.in_channels).map(([k, n]) => [`${k} ch`, n])),
+          [[threePlus, ' used 3+ channels'], [w.accounts, ' web accounts'], [wa ? wa.value : '—', ' WhatsApp']])}
+        ${category('checkins', '打卡', 'Check-ins', w.active, 'active accounts', sparkline(days.map((x) => x[1]), days.map((x) => boothDays.has(x[0]))),
+          [[w.answers, ' answers'], [pct(boothAnswers, w.answers), ' on booth days'], [`${reached} → ${finished}`, ` day ${threshold} → 21`]])}
+        ${category('booth', '攤位', 'Booth', b.players, 'players', `${meter(b.players, boothTarget)}<p class="cat-note">${boothTarget ? `${pct(b.players, boothTarget)} of the ${boothTarget}-player target` : 'No target set'}</p>`,
+          [[b.games, ' games'], [b.sessions.length, ' sessions'], [r.booth_with_post, ' did the post-survey']])}
+        ${category('survey', '前後測', 'Survey', s.paired, 'paired students', dumbbells(s.constructs.filter((c) => c.key !== 'total')),
+          [[signed(total.post - total.pre), ' total score'], [`p ${pval(test.p)}`, ''], [pct(satisfied, satTotal), ' satisfied']])}
       </div>
-
-      <div class="row">
-        <section class="card span-6">
-          <div class="card-h"><h2>Survey<span class="zh">前後測</span></h2><p class="sub">Mean self-rating, 1–5, paired students</p></div>
-          <div class="chart short" data-chart="survey" role="img" aria-label="Mean survey scores before and after, by construct"></div>
-          ${legend(['--neutral', 'Before'], ['--accent', 'After'])}
-          <div class="stats-line"><span>n <b>${s.paired}</b></span><span>Change <b>${signed(total.post - total.pre)}</b></span><span>Wilcoxon p <b>${pval(test.p)}</b></span><span>Effect r <b>${fmt(test.r)}</b></span><span>Satisfied <b>${pct(satisfied, satTotal)}</b></span></div>
-        </section>
-        <section class="card span-6">
-          <div class="card-h"><h2>Booth &amp; sources<span class="zh">攤位與來源</span></h2><p class="sub">${b.players} players · ${b.games} games</p></div>
-          <div class="split">
-            <div><h3>Players by game</h3>${bars(boothRows)}</div>
-            <div><h3>Where students get money info</h3>${bars(sourceRows)}</div>
-          </div>
-        </section>
-      </div>
-
-      <details class="card">
-        <summary>Detail tables<span class="zh">數據表</span><span class="sub">Every number behind the charts</span></summary>
-        <div class="table-grid">
-          ${table('Funnel', ['Stage', 'Accounts'], stages.map((x) => [`${x.zh} ${x.en}`, x.n]))}
-          ${table('Answers by date', ['Date', 'Answers', 'People'], w.by_date.map((x) => [x[0] + (boothDays.has(x[0]) ? ' (booth)' : ''), x[1], x[2]]))}
-          ${table('Check-in by programme day', ['Day', 'People', 'Accuracy'], w.by_day.map((x) => [x[0], x[1], pct(x[2], 1)]))}
-          ${table('Distinct visit dates', ['Dates', 'Accounts'], w.visit_dates_histogram)}
-          ${table('Survey (paired means)', ['Scale', 'Before', 'After'], s.constructs.map((c) => [cap(c.key), fmt(c.pre), fmt(c.post)]))}
-          ${table('Change per student', ['Change', 'Students'], binChanges(s.total_diffs).map((x) => [x[0], x[1]]))}
-          ${table('Satisfaction', ['Stars', 'Responses'], s.satisfaction)}
-          ${table('Booth sessions', ['Session', 'Games', 'Players'], b.sessions)}
-          ${table('Booth games', ['Game', 'Games', 'Players'], b.by_game)}
-          ${table('Information sources', ['Source', 'Students'], s.channels)}
-          ${table('Products wanted', ['Product', 'Students'], s.products)}
-          ${table('Students by channels used', ['Channels', 'Students'], Object.entries(r.in_channels))}
-        </div>
-      </details>
+      <p class="hint">Open a card for the detailed charts and tables. Data caveats are under Report notes.</p>
     </div>
 
-    <div class="panel" id="notes" role="tabpanel" aria-labelledby="tab-notes" hidden>
+    <div class="view" id="reach" hidden>
+      ${detailHead('觸及', 'Reach', `${r.unique_students} unique students, counted once across website, booth and surveys by HKU UID`)}
+      <div class="row">
+        <section class="card span-6">${head('Channels per student', '接觸點', `${threePlus} of ${r.unique_students} used three or more`)}
+          ${bars(Object.entries(r.in_channels).map(([k, n]) => [`${k} channel${k === '1' ? '' : 's'}`, n]))}</section>
+        <section class="card span-6">${head('Website sign-ups', '註冊', `${w.accounts} accounts · ${r.unmapped_accounts} not linked to an HKU email`)}
+          ${chart('signups', 'Cumulative website accounts by date', 'short')}</section>
+      </div>
+      <div class="row">
+        <section class="card span-6">${head('Community', '社群', 'Manual counts: attach dated screenshots')}
+          ${bars([['WhatsApp', wa ? wa.value : 0, wa ? `as of ${shortDate(wa.as_of)}` : 'not recorded'], ['Instagram', ig ? ig.value : 0, ig ? `as of ${shortDate(ig.as_of)}` : 'not recorded']])}
+          ${communityTarget ? `<p class="cat-note">Target ${communityTarget} WhatsApp members · ${wa ? pct(wa.value, communityTarget) : '0%'} reached</p>` : ''}</section>
+        <section class="card span-6">${head('Where students get money info', '資訊來源', 'Pre-survey, multi-select')}
+          ${bars(foldSmall(s.channels, 5, 6))}</section>
+      </div>
+      ${tables(table('Students by channels used', ['Channels', 'Students'], Object.entries(r.in_channels)),
+        table('Sign-ups by date', ['Date', 'Accounts'], w.signups_by_day),
+        table('Community counts', ['Channel', 'As of', 'Value'], (d.channel_counts || []).map((c) => [c.channel, c.as_of, c.value])),
+        table('Information sources', ['Source', 'Students'], s.channels))}
+    </div>
+
+    <div class="view" id="checkins" hidden>
+      ${detailHead('打卡', 'Check-ins', `${w.answers} answers from ${w.active} people · ${pct(w.accuracy, 1)} correct`)}
+      <div class="row">
+        <section class="card span-8">${head('Daily check-ins', '每日打卡', `${pct(boothAnswers, w.answers)} of answers came on ${boothDays.size} booth days`)}
+          ${chart('checkins', 'Check-in answers per calendar date, booth days marked')}
+          ${legend(['--accent', 'Answers per day'], ['--accent', 'Booth day', true])}</section>
+        <section class="card span-4">${head('Funnel', '轉化', '21-day programme')}${funnel(stages)}</section>
+      </div>
+      <div class="row">
+        <section class="card span-7">${head('People per programme day', '逐日人數', `Day ${threshold} is the prize-draw line`)}
+          ${chart('byDay', 'People who answered each programme day', 'short')}
+          ${legend(['--accent', `Up to day ${threshold}`], ['--neutral', 'After'])}</section>
+        <section class="card span-5">${head('Visit dates per account', '到訪日數', `${w.visit_dates_histogram[0]?.[1] ?? 0} used one date only · ${multiDate} used 7+`)}
+          ${bars(w.visit_dates_histogram.map(([n, c]) => [`${n} date${n === 1 ? '' : 's'}`, c]))}</section>
+      </div>
+      ${tables(table('Funnel', ['Stage', 'Accounts'], stages.map((x) => [`${x.zh} ${x.en}`, x.n])),
+        table('Answers by date', ['Date', 'Answers', 'People'], w.by_date.map((x) => [x[0] + (boothDays.has(x[0]) ? ' (booth)' : ''), x[1], x[2]])),
+        table('By programme day', ['Day', 'People', 'Accuracy'], w.by_day.map((x) => [x[0], x[1], pct(x[2], 1)])),
+        table('Days completed', ['Days', 'Accounts'], w.days_histogram),
+        table('Distinct visit dates', ['Dates', 'Accounts'], w.visit_dates_histogram))}
+    </div>
+
+    <div class="view" id="booth" hidden>
+      ${detailHead('攤位', 'Booth', `${b.players} players · ${b.games} games over ${b.sessions.length} sessions${boothTarget ? ` · ${pct(b.players, boothTarget)} of the ${boothTarget}-player target` : ''}`)}
+      <div class="row">
+        <section class="card span-6">${head('Players by game', '遊戲', 'Players, with games played')}
+          ${bars(b.by_game.map(([game, games, players]) => [game, players, `${games} games`]))}</section>
+        <section class="card span-6">${head('Sessions', '場次', `${b.both_sessions} came to both`)}
+          ${bars(b.sessions.map(([day, games, players]) => [shortDate(day), players, `${games} games · ${fmt(games / (players || 1), 1)} per player`]))}</section>
+      </div>
+      <div class="row">
+        <section class="card span-12">${head('What booth players did next', '後續', 'Same student across booth, website and surveys')}
+          ${bars([['Booth players', b.players], ['… made a website account', r.booth_with_account], ['… did the pre-survey', r.booth_with_pre], ['… did the post-survey', r.booth_with_post]])}</section>
+      </div>
+      ${tables(table('Booth sessions', ['Session', 'Games', 'Players'], b.sessions), table('Booth games', ['Game', 'Games', 'Players'], b.by_game))}
+    </div>
+
+    <div class="view" id="survey" hidden>
+      ${detailHead('前後測', 'Survey', `${s.pre} pre · ${s.post} post · ${s.paired} paired (first pre, last post)`)}
+      <div class="row">
+        <section class="card span-6">${head('Before and after', '前後比較', 'Mean self-rating, 1–5')}
+          ${chart('survey', 'Mean survey scores before and after, by scale', 'short')}
+          ${legend(['--neutral', 'Before'], ['--accent', 'After'])}
+          <div class="stats-line"><span>Change <b>${signed(total.post - total.pre)}</b></span><span>Wilcoxon p <b>${pval(test.p)}</b></span><span>z <b>${fmt(test.z)}</b></span><span>Effect r <b>${fmt(test.r)}</b></span></div></section>
+        <section class="card span-6">${head('Change per student', '個人變化', `Median ${signed(median(s.total_diffs) ?? 0, 1)} · ${s.total_diffs.filter((x) => x > 0).length} up, ${test.zeros} same, ${s.total_diffs.filter((x) => x < 0).length} down`)}
+          ${chart('changes', 'Histogram of change in total score per student', 'short')}
+          ${legend(['--accent', 'Improved'], ['--neutral', 'Same or lower'])}</section>
+      </div>
+      <div class="row">
+        <section class="card span-4">${head('Time between surveys', '相隔時間', `${pct(s.gap_hours.under_1h, gapTotal)} of ${gapTotal} pairs within an hour`)}
+          ${bars([['Within 1 hour', s.gap_hours.under_1h], ['1 hour – 7 days', s.gap_hours['1h_to_7d']], ['7 days or more', s.gap_hours['7d_plus']]])}
+          <p class="cat-note">7+ days only: n ${s.delayed_diffs.length}, median ${signed(median(s.delayed_diffs) ?? 0)}, p ${pval(delayed.p)}</p></section>
+        <section class="card span-4">${head('Satisfaction', '滿意度', `${pct(satisfied, satTotal)} rated 4–5 stars`)}
+          ${bars([...s.satisfaction].reverse().map(([stars, n]) => [`${stars} star${stars === 1 ? '' : 's'}`, n]))}</section>
+        <section class="card span-4">${head('Community interest', '社群意向', 'Pre-survey')}${bars(interest)}</section>
+      </div>
+      <div class="row">
+        <section class="card span-6">${head('Investing experience', '投資經驗', `${pct(s.invest_experience['No experience'] || 0, s.pre)} had never invested`)}${bars(experience)}</section>
+        <section class="card span-6">${head('Products they want to learn', '想學產品', 'Multi-select')}${bars(s.products)}</section>
+      </div>
+      ${tables(table('Survey (paired means)', ['Scale', 'Before', 'After'], s.constructs.map((c) => [cap(c.key), fmt(c.pre), fmt(c.post)])),
+        table('Change per student', ['Change', 'Students'], binChanges(s.total_diffs).map((x) => [x[0], x[1]])),
+        table('Satisfaction', ['Stars', 'Responses'], s.satisfaction),
+        table('Self-rated outcome items (post)', ['Item', 'Mean'], s.outcomes.map((v, i) => [`Q${i + 1}`, fmt(v)])),
+        table('Formal finance education', ['Answer', 'Students'], Object.entries(s.formal_education)),
+        table('Products wanted', ['Product', 'Students'], s.products))}
+    </div>
+
+    <div class="view" id="notes" hidden>
       <section class="card">
-        <div class="card-h"><h2>Data caveats<span class="zh">數據可信度</span></h2><p class="sub">Disclose these before judges find them</p></div>
+        ${head('Data caveats', '數據可信度', 'Disclose these before judges find them')}
         <div class="callouts">
           <div class="callout">${status('bad', 'Claim at risk')}<p><b>Daily habit is not shown.</b> ${w.reached_17_in_2_visits_or_fewer} of ${reached} accounts that reached day ${threshold} did so on two calendar dates or fewer; ${multiDate} visited on 7+ dates. Call it content completion, not habit.</p></div>
-          <div class="callout">${status('warn', 'Limitation')}<p><b>Post-tests were mostly immediate.</b> ${s.gap_hours.under_1h} of ${s.paired} pairs were within an hour, so the gain is short-term self-report. ${s.delayed_diffs.length} delayed pairs: median ${signed(median(s.delayed_diffs))}, p ${pval(delayed.p)}.</p></div>
+          <div class="callout">${status('warn', 'Limitation')}<p><b>Post-tests were mostly immediate.</b> ${s.gap_hours.under_1h} of ${gapTotal} pairs were within an hour, so the gain is short-term self-report. ${s.delayed_diffs.length} delayed pairs: median ${signed(median(s.delayed_diffs) ?? 0)}, p ${pval(delayed.p)}.</p></div>
           <div class="callout">${status('warn', 'Units')}<p><b>Keep people and activity apart.</b> Report ${r.unique_students} unique students separately from ${w.answers} answers, ${b.games} games and ${s.pre + s.post} surveys; don't add them into one 人次 total.</p></div>
           <div class="callout">${status('warn', 'Evidence')}<p><b>Community counts need proof.</b> WhatsApp ${wa ? `${wa.value} (${shortDate(wa.as_of)})` : '—'} and Instagram ${ig ? `${ig.value} (${shortDate(ig.as_of)})` : '—'} are manual entries. Attach dated screenshots.</p></div>
           <div class="callout">${status('bad', 'Integrity')}<p><b>Use recorded data only.</b> Booth numbers come from recorded game attempts; remove anything planned around invented data before submitting.</p></div>
         </div>
       </section>
       <div class="row">
-        <section class="card span-7">
-          <div class="card-h"><h2>Plan<span class="zh">進度</span></h2><p class="sub">${doneCount} of ${(d.milestones || []).length} milestones done</p></div>
-          <ol class="timeline">${milestones || '<li>No milestones in the database yet.</li>'}</ol>
-        </section>
-        <section class="card span-5">
-          <div class="card-h"><h2>Build &amp; QA<span class="zh">開發測試</span></h2><p class="sub">${facts.ci_runs ? `From GitHub, as of ${shortDate(facts.ci_runs.as_of)}` : ''}</p></div>
+        <section class="card span-7">${head('Plan', '進度', `${doneCount} of ${(d.milestones || []).length} milestones done`)}
+          <ol class="timeline">${milestones || '<li>No milestones in the database yet.</li>'}</ol></section>
+        <section class="card span-5">${head('Build & QA', '開發測試', facts.ci_runs ? `From GitHub, as of ${shortDate(facts.ci_runs.as_of)}` : '')}
           ${facts.ci_runs ? `<div class="stat-grid">
             <div class="stat"><b>${fact('ci_runs')}</b><span>${esc(facts.ci_runs.label)}</span></div>
             <div class="stat"><b>${pct(fact('ci_success'), fact('ci_runs'))}</b><span>Succeeded (${fact('ci_failure') ?? 0} failed, ${fact('ci_cancelled') ?? 0} cancelled)</span></div>
             <div class="stat"><b>${fact('merged_prs') ?? '—'}</b><span>Pull requests merged</span></div>
             <div class="stat"><b>${fact('tests') ?? '—'}</b><span>Automated tests in ${fact('test_files') ?? '—'} files</span></div>
-          </div>` : '<p class="sub">No build facts yet: add rows to <code>dashboard_private.facts</code>.</p>'}
-        </section>
+          </div>` : '<p class="sub">No build facts yet: add rows to <code>dashboard_private.facts</code>.</p>'}</section>
       </div>
-      <section class="card">
-        <div class="card-h"><h2>Student comments<span class="zh">學生意見</span></h2><p class="sub">${s.feedback.length} open answers, post-survey</p></div>
-        <div class="quotes">${s.feedback.map((f) => `<blockquote>${esc(f)}</blockquote>`).join('')}</div>
-      </section>
+      <section class="card">${head('Student comments', '學生意見', `${s.feedback.length} open answers, post-survey`)}
+        <div class="quotes">${s.feedback.map((f) => `<blockquote>${esc(f)}</blockquote>`).join('')}</div></section>
     </div>
   </main>
   ${christmas ? DRIFT : ''}
   <footer class="wrap foot">Aggregates only, from <code>public.team_dashboard()</code>; raw rows stay in the private <code>dashboard_private</code> schema. ${d.excluded_uids} staff and test UIDs excluded.</footer>`;
 
-  drawCharts(d, boothDays);
-  showTab();
+  chartSpecs = chartOptions(d, palette(), { days, boothDays, threshold });
+  charts.forEach((c) => c.dispose());
+  charts.clear();
+  route(false);
   if (christmas) startSnow();
 }
 
-function drawCharts(d, boothDays) {
-  charts.splice(0).forEach((c) => c.dispose());
-  const options = chartOptions(d, palette(), boothDays);
-  for (const node of app.querySelectorAll('[data-chart]')) {
-    const chart = echarts.init(node, null, { renderer: 'svg' });
-    chart.setOption(options[node.dataset.chart]);
-    charts.push(chart);
+// Draw a view's charts the first time it is shown (hidden elements have no width).
+function drawVisible(view) {
+  for (const node of view.querySelectorAll('[data-chart]')) {
+    const existing = charts.get(node);
+    if (existing) { existing.resize(); continue; }
+    const instance = echarts.init(node, null, { renderer: 'svg' });
+    instance.setOption(chartSpecs[node.dataset.chart]);
+    charts.set(node, instance);
   }
 }
 
-function showTab() {
-  const name = location.hash === '#notes' ? 'notes' : 'overview';
-  for (const tab of app.querySelectorAll('[role="tab"]')) {
-    const on = tab.getAttribute('aria-controls') === name;
-    tab.setAttribute('aria-selected', String(on));
-    tab.tabIndex = on ? 0 : -1;
+function route(scroll = true) {
+  const name = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
+  for (const view of app.querySelectorAll('.view')) view.hidden = view.id !== name;
+  for (const tab of app.querySelectorAll('[data-tab]')) {
+    const on = tab.dataset.tab === (name === 'notes' ? 'notes' : 'overview');
+    if (on) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
   }
-  for (const panel of app.querySelectorAll('[role="tabpanel"]')) panel.hidden = panel.id !== name;
-  if (name === 'overview') charts.forEach((c) => c.resize());
+  const view = document.getElementById(name);
+  if (view) drawVisible(view);
+  if (scroll) scrollTo({ top: 0 });
 }
 
 function gate(title, text, action = '') {
@@ -398,20 +532,7 @@ load().then((result) => {
   if (result.gate === 'forbidden') return gate('Team members only', 'Your account is signed in but is not on the team list. Ask the dashboard owner to add your email to dashboard_private.team_members.');
   if (result.gate === 'error') return gate('Could not load data', 'The database did not answer. Try again in a minute.');
   render(result.data, result.mode);
-  addEventListener('hashchange', showTab);
-  app.addEventListener('click', (e) => {
-    const tab = e.target.closest('[role="tab"]');
-    if (!tab) return;
-    e.preventDefault();
-    history.replaceState(null, '', tab.getAttribute('href'));
-    showTab();
-  });
-  app.addEventListener('keydown', (e) => {
-    if (e.target.getAttribute('role') !== 'tab' || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-    const tabs = [...app.querySelectorAll('[role="tab"]')];
-    const next = tabs[(tabs.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
-    next.focus(); next.click();
-  });
+  addEventListener('hashchange', () => route());
   let timer;
   addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => charts.forEach((c) => c.resize()), 120); });
 }).catch((error) => { console.error(error); gate('Could not load data', 'Check your connection and reload.'); });
