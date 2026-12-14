@@ -54,8 +54,9 @@ test('team page fonts are self-hosted and every font file exists', () => {
   assert.match(fontsCss, /font-family: 'Noto Sans TC'/);
 });
 
-test('Christmas theme is opt-in only', () => {
+test('Christmas theme is on in December (HKT) and can be switched either way', () => {
   const js = readFileSync(new URL('../site/team/dashboard.js', import.meta.url), 'utf8');
-  assert.match(js, /get\('theme'\) === 'christmas'/);
-  assert.doesNotMatch(js, /slice\(5, 7\) === '12'/, 'no automatic December switch');
+  assert.match(js, /themeChoice === 'christmas'/);
+  assert.match(js, /themeChoice !== 'default' && todayHK\(\)\.slice\(5, 7\) === '12'/);
+  assert.match(js, /timeZone: 'Asia\/Hong_Kong'/);
 });

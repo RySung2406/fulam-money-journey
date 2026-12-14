@@ -41,7 +41,9 @@ test('team_dashboard answers team members only, with aggregates and no UIDs', as
       insert into auth.users values
         ('11111111-1111-4111-8111-111111111111', 'u3600001@connect.hku.hk', now(), false),
         ('22222222-2222-4222-8222-222222222222', 'u3600002@connect.hku.hk', now(), false),
-        ('33333333-3333-4333-8333-333333333333', 'u3699999@connect.hku.hk', now(), false);
+        ('33333333-3333-4333-8333-333333333333', 'u3699999@connect.hku.hk', now(), false),
+        ('44444444-4444-4444-8444-444444444444', 'staff.tester@connect.hku.hk', now(), false),
+        ('55555555-5555-4555-8555-555555555555', 'u3600003@connect.hku.hk', null, false);
       insert into private.check_in_answers
         select d, 'A', 'n', 'z', 'e', 's', 's', 'https://example.com', 't', 't' from generate_series(1, 21) d;
       -- Student 1 answers all 21 days in one sitting; student 2 answers day 1 and 2 on different days.
@@ -51,7 +53,9 @@ test('team_dashboard answers team members only, with aggregates and no UIDs', as
       insert into public.check_ins (user_id, day_number, checked_in_at, student_confirmed, choice) values
         ('22222222-2222-4222-8222-222222222222', 1, '2026-11-11T09:00:00+08', true, 'A'),
         ('22222222-2222-4222-8222-222222222222', 2, '2026-11-12T09:00:00+08', true, 'C'),
-        ('33333333-3333-4333-8333-333333333333', 1, '2026-11-11T09:00:00+08', true, 'A');
+        ('33333333-3333-4333-8333-333333333333', 1, '2026-11-11T09:00:00+08', true, 'A'),
+        ('44444444-4444-4444-8444-444444444444', 1, '2026-11-11T09:00:00+08', true, 'A');
+      insert into dashboard_private.excluded_emails values ('staff.tester@connect.hku.hk', 'staff');
       insert into dashboard_private.team_members values ('u3600002@connect.hku.hk');
       insert into dashboard_private.excluded_uids values ('3036999990', 'staff');
       insert into dashboard_private.survey_responses
@@ -81,8 +85,11 @@ test('team_dashboard answers team members only, with aggregates and no UIDs', as
     await db.exec('reset role;');
 
     // The staff UID (digits 3-9 = 3699999) is removed from accounts, booth and surveys.
-    assert.equal(d.excluded_uids, 1);
-    assert.equal(d.website.accounts, 2);
+    // The staff account with a non-UID email is removed by dashboard_private.excluded_emails.
+    assert.equal(d.excluded_uids, 2);
+    assert.equal(d.website.accounts, 3);
+    // u3600003 signed up but never confirmed a sign-in.
+    assert.equal(d.website.logged_in, 2);
     assert.equal(d.website.active, 2);
     assert.equal(d.website.answers, 23);
     assert.deepEqual(d.website.at_least, { 7: 1, 14: 1, 17: 1, 21: 1 });
@@ -106,14 +113,16 @@ test('team_dashboard answers team members only, with aggregates and no UIDs', as
     assert.equal(d.booth.both_sessions, 1);
     assert.equal(d.reach.booth_with_pre, 1);
     // UID 3036000011 and account u3600001 are the same student.
-    assert.equal(d.reach.unique_students, 2);
+    assert.equal(d.reach.unique_students, 3);
+    // Open-text answers are never returned.
+    assert.equal('feedback' in d.survey, false);
     assert.equal(d.reach.booth_with_account, 1);
     // Hand-maintained facts (build and test counts) come from the database, not the page.
     assert.equal(Number(d.facts.ci_runs.value), 100);
     assert.equal(d.facts.tests.label, 'Automated tests');
 
     const text = JSON.stringify(d);
-    for (const secret of ['3036000011', '3036999990', '3600001', 'connect.hku.hk', '11111111-1111']) {
+    for (const secret of ['3036000011', '3036999990', '3600001', 'connect.hku.hk', '11111111-1111', 'staff.tester', 'very useful']) {
       assert.equal(text.includes(secret), false, `dashboard output must not contain ${secret}`);
     }
   } finally {

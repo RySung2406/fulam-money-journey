@@ -32,8 +32,10 @@ const cap = (word) => word[0].toUpperCase() + word.slice(1);
 const pval = (p) => (p < 0.001 ? '< 0.001' : '= ' + fmt(p, 3));
 const sum = (rows, i = 1) => rows.reduce((a, r) => a + r[i], 0);
 
-// Christmas look only on request: ?theme=christmas (or #christmas, for viewers that drop query strings).
-const christmas = new URLSearchParams(location.search).get('theme') === 'christmas' || location.hash === '#christmas';
+// Christmas look: on through December (Hong Kong time). ?theme=christmas / #christmas forces it on,
+// ?theme=default / #default turns it off (the hash form is for viewers that drop query strings).
+const themeChoice = new URLSearchParams(location.search).get('theme') || location.hash.slice(1);
+const christmas = themeChoice === 'christmas' || (themeChoice !== 'default' && todayHK().slice(5, 7) === '12');
 if (christmas) document.documentElement.dataset.theme = 'christmas';
 
 function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
@@ -303,7 +305,8 @@ function render(d, mode) {
   const generated = new Date(d.generated_at).toLocaleString('en-GB', { timeZone: 'Asia/Hong_Kong', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   const stages = [
-    { zh: '登入', en: 'Signed in', n: w.accounts, note: 'Accounts on the website' },
+    { zh: '報名', en: 'Signed up', n: w.accounts, note: 'Accounts created on the website' },
+    ...(w.logged_in == null ? [] : [{ zh: '登入', en: 'Signed in', n: w.logged_in }]),
     { zh: '開始答題', en: 'Answered once', n: w.active },
     { zh: `${threshold} 課`, en: `Reached day ${threshold}`, n: reached },
     { zh: '21 課', en: 'Finished', n: finished }
@@ -473,8 +476,6 @@ function render(d, mode) {
             <div class="stat"><b>${fact('tests') ?? '—'}</b><span>Automated tests in ${fact('test_files') ?? '—'} files</span></div>
           </div>` : '<p class="sub">No build facts yet: add rows to <code>dashboard_private.facts</code>.</p>'}</section>
       </div>
-      <section class="card">${head('Student comments', '學生意見', `${s.feedback.length} open answers, post-survey`)}
-        <div class="quotes">${s.feedback.map((f) => `<blockquote>${esc(f)}</blockquote>`).join('')}</div></section>
     </div>
   </main>
   ${christmas ? DRIFT : ''}

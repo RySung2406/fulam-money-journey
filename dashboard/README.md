@@ -26,7 +26,9 @@ Design choices and why:
 | ECharts bundled with esbuild | No CDN, so the site's `script-src 'self'` CSP still holds. |
 | Fonts self-hosted (`site/team/fonts.css`, Inter + Noto Sans TC, OFL) | The site's CSP blocks Google Fonts. Noto Sans TC is split into unicode-range chunks, so the browser only downloads the characters a page uses. |
 | Every figure comes from `team_dashboard()` | Hand-kept numbers (build and test counts) live in `dashboard_private.facts`, not in the JavaScript. |
-| Christmas theme behind `?theme=christmas` | Default is the minimal dark look; the seasonal banner and falling snow (off under reduced motion) only show on request. |
+| Christmas theme on by default in December (HKT) | The seasonal banner and falling snow (off under reduced motion) show in December; `?theme=default` or `#default` turns them off, `?theme=christmas` or `#christmas` turns them on in any month. |
+| Staff and test accounts excluded | `dashboard_private.excluded_uids` (HKU UIDs) and `excluded_emails` (other addresses) are filled in the SQL editor or by `load_private_data.py`, never in this repository. Open-text survey comments are not returned, since free text can identify a student. |
+| 報名 vs 登入 | `website.accounts` counts accounts created; `website.logged_in` counts those that completed a sign-in (email confirmed). |
 
 ## Refresh the data
 

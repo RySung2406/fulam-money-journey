@@ -5,7 +5,7 @@ Input files go in dashboard/private/ (git-ignored, never committed):
   pre.csv       Microsoft Forms export of the pre-survey   (Responses > Open in Excel > save as CSV)
   post.csv      Microsoft Forms export of the post-survey
   booth.csv     booth-marks CSV from the booth station (cumulative export is fine)
-  manual.json   optional: team emails, excluded UIDs, targets, milestones, WhatsApp / IG counts
+  manual.json   optional: team emails, excluded UIDs and emails, targets, milestones, WhatsApp / IG counts
 
 Output: dashboard/private/load.sql. Paste it into the Supabase SQL editor
 (or run it with psql). It upserts, so running it again after a newer export is safe.
@@ -150,6 +150,9 @@ def manual_sql():
     for item in data.get("excluded_uids", []):
         out.append(f"insert into dashboard_private.excluded_uids values ({sql(item['uid'])}, {sql(item.get('reason', 'staff'))}) "
                    "on conflict (uid) do update set reason = excluded.reason;")
+    for item in data.get("excluded_emails", []):
+        out.append(f"insert into dashboard_private.excluded_emails values ({sql(item['email'].lower())}, {sql(item.get('reason', 'staff'))}) "
+                   "on conflict (email) do update set reason = excluded.reason;")
     for key, item in data.get("targets", {}).items():
         out.append(f"insert into dashboard_private.targets values ({sql(key)}, {item['value']}, {sql(item['label'])}) "
                    "on conflict (key) do update set value = excluded.value, label = excluded.label;")
