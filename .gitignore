@@ -9,3 +9,8 @@ screenshots/
 /site/game/auth.bundle.js
 /site/game/auth.bundle.js.LEGAL.txt
 /scripts/private-check-in-answers.sql
+
+# Team dashboard: raw exports and generated SQL hold personal data
+/dashboard/private/
+/site/team/dashboard.bundle.js
+/site/team/dashboard.bundle.js.LEGAL.txt

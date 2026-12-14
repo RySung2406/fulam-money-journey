@@ -65,6 +65,9 @@ test('a member can submit all 21 days, reveal answered questions, and retry with
       create function auth.uid() returns uuid language sql stable as $$
         select current_setting('request.jwt.claim.sub', true)::uuid;
       $$;
+      create function auth.jwt() returns jsonb language sql stable as $$
+        select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb;
+      $$;
       grant usage on schema auth to authenticated;
     `);
     for (const name of ['001_school_auth.sql', '003_hku_member_email_domains.sql']) {
