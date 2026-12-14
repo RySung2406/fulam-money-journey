@@ -4,13 +4,13 @@
 // place of the RPC for offline previews; the page never holds row-level personal data.
 import { createClient } from '@supabase/supabase-js';
 import * as echarts from 'echarts/core';
-import { BarChart, LineChart } from 'echarts/charts';
+import { BarChart, LineChart, PieChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent, MarkLineComponent, AriaComponent } from 'echarts/components';
 import { SVGRenderer } from 'echarts/renderers';
 import { persistentAuthOptions } from '../auth-session.js';
 import { wilcoxonSignedRank, median, binChanges, foldSmall } from './dashboard-stats.js';
 
-echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, MarkLineComponent, AriaComponent, SVGRenderer]);
+echarts.use([BarChart, LineChart, PieChart, GridComponent, TooltipComponent, MarkLineComponent, AriaComponent, SVGRenderer]);
 
 // Public build facts from GitHub (the repository is public). Update when you refresh the report.
 const BUILD = { asOf: '2026-12-14', ciRuns: 100, ciSuccess: 96, ciFailure: 3, ciCancelled: 1, mergedPrs: 77, testFiles: 20, tests: 189, window: '1 Nov – 12 Dec 2026' };
@@ -34,7 +34,7 @@ function css(name) {
 function palette() {
   return {
     ink: css('--ink'), muted: css('--muted'), faint: css('--faint'), grid: css('--grid'), line: css('--line'),
-    surface: css('--surface'), s1: css('--series-1'), s2: css('--series-2'),
+    surface: css('--surface'), panel: css('--panel'), s1: css('--series-1'), s2: css('--series-2'), s3: css('--series-3'),
     neutral: css('--neutral'), accent: css('--accent'),
     hero: { ink: css('--hero-ink'), muted: css('--hero-muted'), faint: css('--hero-muted'), grid: css('--hero-grid'), line: css('--hero-grid'), surface: css('--hero'), s1: css('--hero-s1'), s2: css('--hero-s2') }
   };
@@ -70,6 +70,9 @@ const bar = (p, name, data, color, extra = {}) => ({
   ...(extra.series || {})
 });
 
+// Context bars: neutral fill with diagonal stripes, so the solid highlight reads first.
+const striped = (p, radius = [4, 4, 0, 0]) => ({ color: p.neutral, borderRadius: radius, decal: { symbol: 'rect', symbolSize: 1, dashArrayX: [1, 0], dashArrayY: [2, 5], rotation: -Math.PI / 4, color: 'rgba(255,255,255,0.07)' } });
+
 function hbar(p, rows, color, { name = 'Count', formatter } = {}) {
   const r = [...rows].reverse();
   return base(p, {
@@ -99,7 +102,7 @@ function chartOptions(d, p) {
       xAxis: catAxis(p, w.by_day.map((x) => `D${x[0]}`), { axisLabel: { color: p.muted, fontSize: 10, interval: 1 } }),
       yAxis: valAxis(p),
       series: [bar(p, 'People who answered', w.by_day.map((x) => ({
-        value: x[1], itemStyle: { color: x[0] <= threshold ? p.s1 : p.neutral, borderRadius: [4, 4, 0, 0] }
+        value: x[1], itemStyle: x[0] <= threshold ? { color: p.s1, borderRadius: [4, 4, 0, 0] } : striped(p)
       })), p.s1, { series: { markLine: {
         symbol: 'none', silent: true, lineStyle: { color: p.ink, type: 'dashed', width: 1 },
         label: { show: false },
@@ -110,7 +113,7 @@ function chartOptions(d, p) {
       tooltip: { ...base(p).tooltip, axisPointer: { type: 'line', lineStyle: { color: p.faint } }, valueFormatter: (v) => pct(v, 1) },
       xAxis: catAxis(p, w.by_day.map((x) => `D${x[0]}`), { boundaryGap: false, axisLabel: { color: p.muted, fontSize: 10, interval: 3 } }),
       yAxis: valAxis(p, { min: 0.5, max: 1, axisLabel: { color: p.faint, fontSize: 11, formatter: (v) => `${Math.round(v * 100)}%` } }),
-      series: [{ type: 'line', name: 'Accuracy', data: w.by_day.map((x) => x[2]), smooth: false, symbolSize: 8, symbol: 'circle',
+      series: [{ type: 'line', name: 'Accuracy', data: w.by_day.map((x) => x[2]), smooth: 0.35, areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: p.s1 + '55' }, { offset: 1, color: p.s1 + '00' }]) }, symbolSize: 8, symbol: 'circle',
         lineStyle: { width: 2, color: p.s1 }, itemStyle: { color: p.s1, borderColor: p.surface, borderWidth: 2 },
         markLine: { symbol: 'none', silent: true, lineStyle: { color: p.faint, type: 'dashed' },
           label: { show: false }, data: [{ yAxis: w.accuracy }] } }]
@@ -122,7 +125,7 @@ function chartOptions(d, p) {
         const i = items[0].dataIndex; const [date, answers, people] = w.by_date[i];
         return `<b>${shortDate(date)}</b>${BOOTH_DAYS.has(date) ? ' · booth day' : ''}<br>${answers} answers from ${people} people`;
       } },
-      series: [bar(h, 'Answers', w.by_date.map(([date, n]) => ({ value: n, itemStyle: { color: BOOTH_DAYS.has(date) ? h.s2 : h.s1, borderRadius: [4, 4, 0, 0] } })), h.s1,
+      series: [bar(h, 'Answers', w.by_date.map(([date, n]) => ({ value: n, itemStyle: BOOTH_DAYS.has(date) ? { color: h.s1, borderRadius: [4, 4, 0, 0] } : striped(h) })), h.s1,
         { labels: true, formatter: (x) => (BOOTH_DAYS.has(w.by_date[x.dataIndex][0]) ? x.value : '') })]
     }),
     visits: base(p, {
@@ -146,14 +149,14 @@ function chartOptions(d, p) {
       xAxis: valAxis(p, { min: 1, max: 5, interval: 1 }),
       yAxis: catAxis(p, [...s.constructs].reverse().map((c) => cap(c.key)), { axisLabel: { color: p.ink, fontSize: 12 } }),
       series: [
-        bar(p, 'Pre', [...s.constructs].reverse().map((c) => c.pre), p.s1, { horizontal: true, labels: true, formatter: (x) => fmt(x.value) }),
-        bar(p, 'Post', [...s.constructs].reverse().map((c) => c.post), p.s2, { horizontal: true, labels: true, formatter: (x) => fmt(x.value) })
+        bar(p, 'Pre', [...s.constructs].reverse().map((c) => ({ value: c.pre, itemStyle: striped(p, [0, 4, 4, 0]) })), p.neutral, { horizontal: true, labels: true, formatter: (x) => fmt(x.value) }),
+        bar(p, 'Post', [...s.constructs].reverse().map((c) => c.post), p.s1, { horizontal: true, labels: true, formatter: (x) => fmt(x.value) })
       ]
     }),
     changes: base(p, {
       xAxis: catAxis(p, bins.map((x) => x[0]), { axisLabel: { color: p.muted, fontSize: 10, interval: 0, rotate: 0, hideOverlap: false, formatter: (v) => v.replace(' to ', '…') } }),
       yAxis: valAxis(p),
-      series: [bar(p, 'Students', bins.map(([, n, sign]) => ({ value: n, itemStyle: { color: sign > 0 ? p.s1 : p.neutral, borderRadius: [4, 4, 0, 0] } })), p.s1, { labels: true })]
+      series: [bar(p, 'Students', bins.map(([, n, sign]) => ({ value: n, itemStyle: sign > 0 ? { color: p.s1, borderRadius: [4, 4, 0, 0] } : striped(p) })), p.s1, { labels: true })]
     }),
     gap: hbar(p, [['Within 1 hour', s.gap_hours.under_1h], ['1 hour – 7 days', s.gap_hours['1h_to_7d']], ['7 days or more', s.gap_hours['7d_plus']]], p.s1, { name: 'Pairs' }),
     satisfaction: base(p, {
@@ -164,10 +167,21 @@ function chartOptions(d, p) {
     products: hbar(p, s.products, p.s1, { name: 'Students' }),
     channels: hbar(p, foldSmall(s.channels, 5, 7), p.s1, { name: 'Students' }),
     experience: hbar(p, orderExperience(s.invest_experience), p.s1, { name: 'Students' }),
-    interest: hbar(p, Object.entries(s.interest).sort((a, b2) => b2[1] - a[1]), p.s1, { name: 'Students' })
+    interest: {
+      aria: { enabled: true }, textStyle: base(p).textStyle,
+      tooltip: { ...base(p).tooltip, trigger: 'item', formatter: (x) => `${esc(x.name)}<br><b>${x.value}</b> (${x.percent}%)` },
+      series: [{ type: 'pie', radius: ['58%', '82%'], center: ['50%', '50%'], padAngle: 2, itemStyle: { borderRadius: 8, borderColor: p.surface, borderWidth: 2 },
+        label: { show: true, position: 'center', formatter: () => `${s.pre}\nstudents`, color: p.ink, fontSize: 16, fontWeight: 700, lineHeight: 20 }, labelLine: { show: false },
+        emphasis: { scale: false, label: { show: true } },
+        data: interestRows(s.interest).map(([name, value], i) => ({ name, value, itemStyle: [{ color: p.s1 }, { color: p.s3 }, striped(p, 8), { color: p.s2 }][i] || striped(p, 8) })) }]
+    }
   };
 }
 
+function interestRows(obj) {
+  // Keep every answer as its own slice; never fold a different answer into another.
+  return Object.entries(obj).sort((x, y) => y[1] - x[1]).map(([k, v]) => [k === 'Yes' ? 'Yes (no detail)' : k, v]);
+}
 function cap(word) { return word[0].toUpperCase() + word.slice(1); }
 function orderExperience(obj) {
   const order = ['No experience', 'Less than 1 year', '1–3 years', '3–5 years', 'More than 5 years'];
@@ -235,7 +249,7 @@ function render(d, mode) {
         <h3>Check-in answers by calendar date</h3>
         <p class="finding">${pct(w.by_date.filter((x) => BOOTH_DAYS.has(x[0])).reduce((a, x) => a + x[1], 0), w.answers)} of ${w.answers} answers came on the two booth days.</p>
         <div class="chart tall" data-chart="byDate" role="img" aria-label="Check-in answers by calendar date"></div>
-        ${legend(['--hero-s2', 'Booth day'], ['--hero-s1', 'Other day'])}
+        ${legend(['--series-1', 'Booth day'], ['--neutral', 'Other day'])}
       </div>
     </div>
   </div></div>
@@ -288,7 +302,7 @@ function render(d, mode) {
       <h2>Scores rose on every scale, measured within the hour <span class="zh">前後測成效</span></h2>
       <p class="section-lede">Self-rated 1–5 scales, ${s.paired} paired students (first pre, last post). Knowledge moved most; behaviour started highest and moved least.</p>
       <div class="grid">
-        ${card('constructs', 'Mean score before and after', `Total ${fmt(total.pre)} → ${fmt(total.post)} (${signed(total.post - total.pre)}).`, { height: 'tall', legend: legend(['--series-1', 'Pre'], ['--series-2', 'Post']) })}
+        ${card('constructs', 'Mean score before and after', `Total ${fmt(total.pre)} → ${fmt(total.post)} (${signed(total.post - total.pre)}).`, { height: 'tall', legend: legend(['--neutral', 'Pre'], ['--series-1', 'Post']) })}
         <div class="card"><h3>Change per student (total score)</h3><p class="finding">Median change ${signed(median(s.total_diffs), 1)}; ${s.total_diffs.filter((x) => x > 0).length} improved, ${test.zeros} unchanged, ${s.total_diffs.filter((x) => x < 0).length} dropped.</p>
           <div class="chart short" data-chart="changes" role="img" aria-label="Histogram of score changes"></div>
           ${legend(['--series-1', 'Improved'], ['--neutral', 'No change or lower'])}
@@ -319,7 +333,7 @@ function render(d, mode) {
         ${card('experience', 'Investing experience', 'Mostly beginners: the target audience was hit.', { height: 'short' })}
         ${card('channels', 'Where they get investing information', 'Multi-select. Categories under 5 folded into Other.', { height: 'short' })}
         ${card('products', 'Products they want to learn about', 'Multi-select.', { height: 'short' })}
-        ${card('interest', 'Interest in the community', 'Pre-survey answer.', { height: 'short' })}
+        ${card('interest', 'Interest in the community', `${s.interest['Interested, will join later'] || 0} said they would join later; ${s.interest['Already joined!'] || 0} had already joined.`, { height: 'short', legend: legend(...interestRows(s.interest).map(([n, v], i) => [['--series-1', '--series-3', '--neutral', '--series-2'][i] || '--neutral', `${esc(n)} · ${v}`])) })}
       </div>
     </div></section>
 
