@@ -857,3 +857,6 @@ to{opacity:1;transform:translateY(0)}
   html[lang=en] .account-header .brand-name { font-size: 16px; }
   html[lang=en] .account-header .brand-name small { display: none; }
 }
+.team-dashboard-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;margin:4px 0;border:1px solid #355c43;border-radius:8px;font-size:14px;font-weight:600;color:#355c43;text-decoration:none}
+.team-dashboard-link:hover{background:#355c43;color:#fff}
+.team-dashboard-link[hidden]{display:none}
