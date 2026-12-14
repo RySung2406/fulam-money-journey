@@ -418,6 +418,17 @@ async function openVerifiedAccount(focus = true) {
   showView('member', focus && !followLink);
   showOnboardingStep(route, followLink);
   void checkIns.setUser(accountUserId);
+  void showTeamLink(attempt);
+}
+
+// Team members get a link to the internal dashboard. The check only says yes or no
+// for this account; the dashboard data itself is still checked on the server.
+async function showTeamLink(attempt) {
+  $('team-dashboard-link').hidden = true;
+  try {
+    const { data, error } = await client.rpc('am_i_team_member');
+    if (!error && data === true && attempt === transition) $('team-dashboard-link').hidden = false;
+  } catch (error) { /* no link is the safe default */ }
 }
 
 async function restoreSavedAccount(focus = false) {
@@ -473,6 +484,7 @@ $('otp-form').addEventListener('submit', async (event) => {
 function clearAccountScreen() {
   transition += 1;
   accountUserId = undefined;
+  $('team-dashboard-link').hidden = true;
   void checkIns.setUser(undefined);
   showOnboardingStep('survey', false);
   $('member-email').textContent = '';
