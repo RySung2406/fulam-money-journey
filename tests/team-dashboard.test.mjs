@@ -108,6 +108,9 @@ test('team_dashboard answers team members only, with aggregates and no UIDs', as
     // UID 3036000011 and account u3600001 are the same student.
     assert.equal(d.reach.unique_students, 2);
     assert.equal(d.reach.booth_with_account, 1);
+    // Hand-maintained facts (build and test counts) come from the database, not the page.
+    assert.equal(Number(d.facts.ci_runs.value), 100);
+    assert.equal(d.facts.tests.label, 'Automated tests');
 
     const text = JSON.stringify(d);
     for (const secret of ['3036000011', '3036999990', '3600001', 'connect.hku.hk', '11111111-1111']) {

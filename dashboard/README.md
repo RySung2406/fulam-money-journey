@@ -24,7 +24,9 @@ Design choices and why:
 | HKU UID ↔ email join (`u` + digits 3–9 of the UID) | Counts a student once across website, booth and surveys. |
 | Statistics in JS (`dashboard-stats.js`) | The Wilcoxon signed-rank test is checked against scipy in `tests/team-dashboard-stats.test.mjs`. |
 | ECharts bundled with esbuild | No CDN, so the site's `script-src 'self'` CSP still holds. |
-| Fonts self-hosted (`site/team/fonts`, OFL) | The site's CSP blocks Google Fonts. |
+| Fonts self-hosted (`site/team/fonts.css`, Inter + Noto Sans TC, OFL) | The site's CSP blocks Google Fonts. Noto Sans TC is split into unicode-range chunks, so the browser only downloads the characters a page uses. |
+| Every figure comes from `team_dashboard()` | Hand-kept numbers (build and test counts) live in `dashboard_private.facts`, not in the JavaScript. |
+| Christmas theme behind `?theme=christmas` | Default is the minimal dark look; the seasonal banner and falling snow (off under reduced motion) only show on request. |
 
 ## Refresh the data
 
@@ -32,6 +34,12 @@ Design choices and why:
 2. Run `python3 dashboard/load_private_data.py`. It writes `dashboard/private/load.sql`, dropping names, emails, phones and open contact questions.
 3. Run that SQL in the Supabase SQL editor.
 4. Open `/team/` while signed in with a team email.
+
+## Update a hand-kept figure
+
+```sql
+update dashboard_private.facts set value = 210, as_of = current_date where key = 'tests';
+```
 
 ## Add a team member
 
