@@ -10,7 +10,8 @@
     "bundle": "node scripts/bundle.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.118.0"
+    "@supabase/supabase-js": "2.118.0",
+    "echarts": "6.1.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.17",

@@ -137,7 +137,7 @@ process.once('SIGTERM', () => void stop());
 
 console.log('Starting FuLam development server...');
 try {
-  for (const [entry, output] of [['app.js', 'app.bundle.js'], ['game-auth.js', 'game/auth.bundle.js']]) {
+  for (const [entry, output] of [['app.js', 'app.bundle.js'], ['game-auth.js', 'game/auth.bundle.js'], ['team/dashboard.js', 'team/dashboard.bundle.js']]) {
     const build = await context({
       entryPoints: [join(root, entry)],
       outfile: join(root, output),
