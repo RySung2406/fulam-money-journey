@@ -1,0 +1,44 @@
+/* December touches: a ribbon line, a holly sprig and one greeting. Everything here only
+   applies once season.js marks <html>: data-season="christmas" when it is on, and
+   data-season-available during December so the footer can offer to switch it back on. */
+:root { --season-berry: #9b2f3a; --season-gold: #c9a24a; --season-leaf: #2f6247; }
+
+.season-greeting, .season-footer, .season-only, .season-toggle { display: none; }
+html[data-season="christmas"] .season-only { display: inline; }
+
+/* Ribbon line on top of the header: cranberry with a gold pinstripe. */
+html[data-season="christmas"] .site-header { box-shadow: inset 0 4px 0 var(--season-berry), inset 0 5px 0 var(--season-gold); }
+html[data-season="christmas"] body.account-page::before {
+  content: ""; display: block; height: 5px;
+  background: linear-gradient(var(--season-berry) 0 4px, var(--season-gold) 4px 5px);
+}
+
+/* Holly sprig after the site name. */
+html[data-season="christmas"] .site-header .brand-name,
+html[data-season="christmas"] .account-header .brand-name { position: relative; }
+html[data-season="christmas"] .site-header .brand-name::after,
+html[data-season="christmas"] .account-header .brand-name::after {
+  content: ""; position: absolute; left: 5.1em; top: -.1em; width: 1.25em; height: .95em; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 20'%3E%3Cpath fill='%232f6247' d='M12.5 11.5C10 9.6 7.6 9.4 5.6 7.4c.9 1.6-.3 1.9-1.6 1.6C5.5 10 5 11.2 3.4 11.6c2.6.9 5.6 1.3 9.1-.1Z'/%3E%3Cpath fill='%233b7655' d='M13.5 11.5c1.2-2.9 3-4.5 5.7-5.6-1.6 1.1-.9 2.1.4 2.5-1.8.6-1.7 1.9-.6 3.1-2.5-.8-3.5.9-5.5 0Z'/%3E%3Ccircle cx='11.4' cy='13' r='2.3' fill='%239b2f3a'/%3E%3Ccircle cx='14.7' cy='12.6' r='2.3' fill='%239b2f3a'/%3E%3Ccircle cx='13' cy='15.8' r='2.3' fill='%239b2f3a'/%3E%3Ccircle cx='10.7' cy='12.3' r='.7' fill='%23f4d9d6'/%3E%3Ccircle cx='14' cy='11.9' r='.7' fill='%23f4d9d6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* One greeting line above the home headline. */
+html[data-season="christmas"] .season-greeting {
+  display: flex; align-items: center; gap: 10px; margin: 0 0 18px;
+  font-size: 14px; font-weight: 650; letter-spacing: .08em; color: var(--season-berry);
+}
+.season-greeting::before { content: ""; width: 26px; height: 1px; background: var(--season-gold); }
+
+/* The calendar card gets the same ribbon edge. */
+html[data-season="christmas"] .home-calendar-heading { box-shadow: inset 0 4px 0 var(--season-berry); }
+
+/* Footer greeting and switch (the switch shows all December, so it can be turned back on). */
+html[data-season-available] .season-footer {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 12px; font-size: 14px; color: var(--season-berry);
+}
+html[data-season-available]:not([data-season="christmas"]) .season-footer { color: inherit; }
+html[data-season="christmas"] .season-toggle[data-season-toggle="off"],
+html[data-season-available]:not([data-season="christmas"]) .season-toggle[data-season-toggle="on"] {
+  display: inline-flex; align-items: center; min-height: 36px; padding: 4px 0; border: 0; background: none;
+  font: inherit; font-size: 13px; color: inherit; opacity: .8; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
