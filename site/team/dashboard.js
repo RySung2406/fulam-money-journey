@@ -5,7 +5,7 @@
 // place of the RPC for offline previews; the page never holds row-level personal data.
 //
 // Views (hash routes): #overview shows the KPIs and one summary card per area; each card
-// opens its detail view (#reach, #checkins, #booth, #survey). #notes holds report notes.
+// opens its detail view (#reach, #checkins, #booth, #survey). #progress tracks milestones and targets (#notes still works).
 import { createClient } from '@supabase/supabase-js';
 import * as echarts from 'echarts/core';
 import { BarChart, LineChart } from 'echarts/charts';
@@ -17,7 +17,7 @@ import { wilcoxonSignedRank, median, binChanges, foldSmall } from './dashboard-s
 echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, MarkLineComponent, AriaComponent, SVGRenderer]);
 
 const REPORT_DUE = '2026-12-15';
-const VIEWS = ['overview', 'reach', 'checkins', 'booth', 'survey', 'notes'];
+const VIEWS = ['overview', 'reach', 'checkins', 'booth', 'survey', 'progress'];
 const app = document.getElementById('app');
 const charts = new Map();
 let chartSpecs = {};
@@ -25,6 +25,7 @@ let chartSpecs = {};
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (part, whole, digits = 0) => (whole ? (100 * part / whole).toFixed(digits) : '0') + '%';
 const fmt = (n, digits = 2) => Number(n).toFixed(digits);
+const int = (n) => Number(n || 0).toLocaleString('en-US');
 const signed = (n, digits = 2) => (n >= 0 ? '+' : '−') + Math.abs(n).toFixed(digits);
 const shortDate = (iso) => new Date(iso + 'T00:00:00+08:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Hong_Kong' });
 const todayHK = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Hong_Kong' });
@@ -144,12 +145,12 @@ function chartOptions(d, p, ctx) {
 
 // ---------- HTML pieces ----------
 const legend = (...items) => `<div class="legend">${items.map(([color, text, dot]) => `<span><i class="${dot ? 'dot' : ''}" style="background:var(${color})"></i>${text}</span>`).join('')}</div>`;
-const status = (kind, text) => `<span class="status ${kind}">${kind === 'good' ? '✓' : kind === 'warn' ? '!' : '✕'} ${esc(text)}</span>`;
+const status = (kind, text) => `<span class="status ${kind}">${kind === 'good' ? '✓' : kind === 'warn' ? '!' : kind === 'neutral' ? '○' : '✕'} ${esc(text)}</span>`;
 const head = (title, zh, sub = '') => `<div class="card-h"><h2>${title}<span class="zh">${zh}</span></h2>${sub ? `<p class="sub">${sub}</p>` : ''}</div>`;
 const chart = (id, label, cls = '') => `<div class="chart ${cls}" data-chart="${id}" role="img" aria-label="${esc(label)}"></div>`;
 
-function kpi(zh, en, value, note) {
-  return `<div class="card kpi"><div class="kpi-label"><span class="zh">${zh}</span>${en}</div><div class="kpi-value">${value}</div><div class="kpi-note">${note}</div></div>`;
+function kpi(zh, en, value, note, hero = false) {
+  return `<div class="card kpi${hero ? ' hero' : ''}"><div class="kpi-label"><span class="zh">${zh}</span>${en}</div><div class="kpi-value">${value}</div><div class="kpi-note">${note}</div></div>`;
 }
 
 function funnel(stages) {
@@ -172,7 +173,7 @@ function table(caption, header, rows) {
 const tables = (...items) => `<details class="card"><summary>Data tables<span class="zh">數據表</span><span class="sub">Every number behind this view</span></summary><div class="table-grid">${items.join('')}</div></details>`;
 
 // Small inline visuals for the overview cards (plain SVG/HTML, no chart library).
-function sparkline(values, marks) {
+function sparkline(values, marks, caption = '') {
   const max = Math.max(1, ...values); const n = Math.max(1, values.length - 1);
   const pts = values.map((v, i) => [(i / n) * 300, 58 - (v / max) * 52]);
   const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
@@ -180,8 +181,9 @@ function sparkline(values, marks) {
     <polygon points="0,62 ${line} 300,62" fill="var(--accent)" fill-opacity=".14"/>
     <polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
     ${pts.filter((_, i) => marks[i]).map(([x, y]) => `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${y.toFixed(1)}" y2="62" stroke="var(--accent)" stroke-opacity=".5" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>`).join('')}
-  </svg>`;
+  </svg>${caption ? `<p class="spark-cap">${esc(caption)}</p>` : ''}`;
 }
+const cumulative = (values) => { let t = 0; return values.map((v) => (t += v)); };
 function columns(rows) {
   const max = Math.max(1, ...rows.map((r) => r[1]));
   return `<div class="cols" aria-hidden="true">${rows.map(([label, n]) => `<div><span class="col-bar" style="height:${Math.max(4, 100 * n / max).toFixed(0)}%"></span><span class="col-label">${esc(label)}</span></div>`).join('')}</div>`;
@@ -287,7 +289,6 @@ function render(d, mode) {
   const boothAnswers = w.by_date.filter((x) => boothDays.has(x[0])).reduce((a, x) => a + x[1], 0);
   const threshold = Number(d.targets?.checkin_days?.value ?? 17);
   const reached = w.at_least[String(threshold)] ?? 0;
-  const finished = w.at_least['21'] ?? 0;
   const multiDate = w.visit_dates_histogram.filter((x) => x[0] >= 7).reduce((a, x) => a + x[1], 0);
   const satisfied = s.satisfaction.filter((x) => x[0] >= 4).reduce((a, x) => a + x[1], 0);
   const satTotal = sum(s.satisfaction);
@@ -296,6 +297,11 @@ function render(d, mode) {
   const wa = latest('whatsapp'); const ig = latest('instagram');
   const boothTarget = Number(d.targets?.booth_people?.value) || 0;
   const communityTarget = Number(d.targets?.community_people?.value) || 0;
+  const surveys = (s.pre || 0) + (s.post || 0);
+  // 人次 = participations, repeats included: check-in answers + booth games + survey responses.
+  // Sign-ups and WhatsApp/IG members are not participations, so they stay out of this total.
+  const participations = (w.answers || 0) + (b.games || 0) + surveys;
+  const improved = s.total_diffs.filter((x) => x > 0).length;
   const threePlus = Object.entries(r.in_channels).filter(([k]) => Number(k) >= 3).reduce((a, [, n]) => a + n, 0);
   const facts = d.facts || {};
   const fact = (key) => facts[key]?.value;
@@ -308,8 +314,8 @@ function render(d, mode) {
     { zh: '報名', en: 'Signed up', n: w.accounts, note: 'Accounts created on the website' },
     ...(w.logged_in == null ? [] : [{ zh: '登入', en: 'Signed in', n: w.logged_in }]),
     { zh: '開始答題', en: 'Answered once', n: w.active },
-    { zh: `${threshold} 課`, en: `Reached day ${threshold}`, n: reached },
-    { zh: '21 課', en: 'Finished', n: finished }
+    // Finished = at least 80% of the 21 lessons (the day-17 prize line); full 21-day counts stay in the detail view.
+    { zh: '完成 80%', en: `Finished · ${threshold}+ of 21 lessons`, n: reached }
   ];
   const experience = ['No experience', 'Less than 1 year', '1–3 years', '3–5 years', 'More than 5 years'].filter((k) => k in s.invest_experience).map((k) => [k, s.invest_experience[k]]);
   const interest = Object.entries(s.interest).sort((x, y) => y[1] - x[1]).map(([k, v]) => [k === 'Yes' ? 'Yes (no detail)' : k, v]);
@@ -319,12 +325,29 @@ function render(d, mode) {
     if (!todayShown && m.due >= today) { milestones += `<li class="today-line" aria-hidden="true">Today · ${shortDate(today)}</li>`; todayShown = true; }
     milestones += `<li class="${esc(m.status)}"><span class="date">${shortDate(m.due)}</span><span class="dot" aria-hidden="true"></span><span class="title">${esc(m.title)}</span><span class="owner">${esc(m.owner || '')} · ${esc(m.status)}</span></li>`;
   }
-  const doneCount = (d.milestones || []).filter((m) => m.status === 'done').length;
+  const streams = d.workstreams || [];
+  const maxCommits = Math.max(1, ...streams.map((x) => x.commits || 0));
+  const streamStatus = { live: ['good', 'Live 已上線'], doing: ['warn', 'In progress 進行中'], todo: ['neutral', 'To do 未開始'] };
+  const streamRows = streams.map((x) => {
+    const [tone, label] = streamStatus[x.status] || ['neutral', x.status];
+    const span = x.first_date ? (x.first_date === x.last_date ? shortDate(x.first_date) : `${shortDate(x.first_date)} → ${shortDate(x.last_date)}`) : '';
+    return `<li class="stream"><div class="stream-name"><b>${esc(x.zh)}</b><span>${esc(x.en)}</span></div>
+      <div class="stream-body"><p>${esc(x.note || '')}${x.owner ? ` · <span class="owner">${esc(x.owner)}</span>` : ''}</p>
+      <div class="stream-bar" aria-hidden="true"><span style="width:${(100 * (x.commits || 0) / maxCommits).toFixed(1)}%"></span></div></div>
+      <div class="stream-meta">${status(tone, label)}<span>${int(x.commits)} commits${span ? ` · ${span}` : ''}</span></div></li>`;
+  }).join('');
+  const liveCount = streams.filter((x) => x.status === 'live').length;
+  const allMilestones = d.milestones || [];
+  const doneCount = allMilestones.filter((m) => m.status === 'done').length;
+  const nextUp = allMilestones.find((m) => m.status !== 'done');
+  const daysTo = (date) => Math.round((new Date(date) - new Date(today)) / 864e5);
+  const whenText = (n) => n > 1 ? `in ${n} days` : n === 1 ? 'tomorrow' : n === 0 ? 'today' : n === -1 ? '1 day overdue' : `${-n} days overdue`;
+  const goal = (zh, en, value, target, unit, of = 'of target') => `<div class="goal"><div class="goal-head"><span>${zh}<span class="en">${en}</span></span><b>${int(value)}<span class="of"> / ${target ? int(target) : '—'} ${unit}</span></b></div>${meter(value, target)}<p class="goal-note">${target ? `${pct(value, target)} ${of}` : 'No target set'}</p></div>`;
 
   app.innerHTML = `
   <header class="top">
     <div class="wrap top-row">
-      <div class="brand"><span class="logo" aria-hidden="true"></span><div>
+      <div class="brand"><a class="back-site" href="../account/" aria-label="返回網站 Back to website"><span aria-hidden="true">←</span> 返回</a><span class="logo" aria-hidden="true"></span><div>
         <h1>Team dashboard<span class="zh">富臨錢進號</span></h1>
         <p class="meta">${mode === 'live' ? '<span class="live">Live</span>' : 'Snapshot'} · updated ${esc(generated)} HKT</p>
       </div></div>
@@ -332,7 +355,7 @@ function render(d, mode) {
     </div>
     <div class="wrap"><nav class="tabs" aria-label="Views">
       <a href="#overview" data-tab="overview">Overview<span class="zh">總覽</span></a>
-      <a href="#notes" data-tab="notes">Report notes<span class="zh">報告備註</span></a>
+      <a href="#progress" data-tab="progress">Progress<span class="zh">進度追蹤</span></a>
     </nav></div>
   </header>
 
@@ -347,22 +370,22 @@ function render(d, mode) {
         <div class="xmas-art" aria-hidden="true">${BAUBLES}${TREE}</div>
       </section>` : ''}
       <div class="kpis">
-        ${kpi('報名', 'Sign-ups', w.accounts, `${r.unique_students} unique students across all channels`)}
-        ${kpi('總打卡', 'Check-ins', w.answers, `${pct(w.accuracy, 1)} correct · ${w.active} people`)}
-        ${kpi('完成 21 日', 'Finished 21 days', finished, `${pct(finished, w.active)} of those who started`)}
-        ${kpi('信心前後', 'Score before → after', `${fmt(total.pre)}<span class="arrow">→</span><span class="up">${fmt(total.post)}</span>`, `Self-rated total, 1–5 · ${s.paired} paired · p ${pval(test.p)}`)}
+        ${kpi('總參與人次', 'Total participations', int(participations), `${int(w.answers)} check-ins · ${int(b.games)} booth games · ${int(surveys)} surveys`, true)}
+        ${kpi('觸及學生', 'Students reached', int(r.unique_students), `${int(threePlus)} joined 3+ parts · ${int(w.accounts)} web accounts`)}
+        ${kpi('攤位遊戲', 'Booth games played', int(b.games), `${int(b.players)} players over ${b.sessions.length} booth days`)}
+        ${kpi('信心前後', 'Score before → after', `${fmt(total.pre)}<span class="arrow">→</span><span class="up">${fmt(total.post)}</span>`, `${improved} of ${s.paired} improved (${pct(improved, s.paired)}) · p ${pval(test.p)}`)}
       </div>
       <div class="cats">
         ${category('reach', '觸及', 'Reach', r.unique_students, 'unique students', columns(Object.entries(r.in_channels).map(([k, n]) => [`${k} ch`, n])),
           [[threePlus, ' used 3+ channels'], [w.accounts, ' web accounts'], [wa ? wa.value : '—', ' WhatsApp']])}
-        ${category('checkins', '打卡', 'Check-ins', w.active, 'active accounts', sparkline(days.map((x) => x[1]), days.map((x) => boothDays.has(x[0]))),
-          [[w.answers, ' answers'], [pct(boothAnswers, w.answers), ' on booth days'], [`${reached} → ${finished}`, ` day ${threshold} → 21`]])}
+        ${category('checkins', '打卡', 'Check-ins', w.active, 'active accounts', sparkline(cumulative(days.map((x) => x[1])), days.map((x) => boothDays.has(x[0])), `累計打卡 Cumulative check-ins → ${int(w.answers)}`),
+          [[w.answers, ' answers'], [pct(boothAnswers, w.answers), ' on booth days'], [reached, ` finished (${threshold}+ of 21)`]])}
         ${category('booth', '攤位', 'Booth', b.players, 'players', `${meter(b.players, boothTarget)}<p class="cat-note">${boothTarget ? `${pct(b.players, boothTarget)} of the ${boothTarget}-player target` : 'No target set'}</p>`,
           [[b.games, ' games'], [b.sessions.length, ' sessions'], [r.booth_with_post, ' did the post-survey']])}
-        ${category('survey', '前後測', 'Survey', s.paired, 'paired students', dumbbells(s.constructs.filter((c) => c.key !== 'total')),
-          [[signed(total.post - total.pre), ' total score'], [`p ${pval(test.p)}`, ''], [pct(satisfied, satTotal), ' satisfied']])}
+        ${category('survey', '前後測', 'Survey', int(surveys), `responses (${int(s.pre)} pre + ${int(s.post)} post)`, dumbbells(s.constructs.filter((c) => c.key !== 'total')),
+          [[s.paired, ' paired'], [signed(total.post - total.pre), ' total score'], [pct(satisfied, satTotal), ' satisfied']])}
       </div>
-      <p class="hint">Open a card for the detailed charts and tables. Data caveats are under Report notes.</p>
+      <p class="hint">Open a card for the detailed charts and tables. Milestones, targets and data caveats are under Progress.</p>
     </div>
 
     <div class="view" id="reach" hidden>
@@ -454,21 +477,33 @@ function render(d, mode) {
         table('Products wanted', ['Product', 'Students'], s.products))}
     </div>
 
-    <div class="view" id="notes" hidden>
+    <div class="view" id="progress" hidden>
+      ${streams.length ? `<section class="card">${head('Work streams', '開發進度', `${liveCount} of ${streams.length} live · commits per area from GitHub (one commit can touch several) · as of ${shortDate(streams[0].as_of)}`)}
+        <ol class="streams">${streamRows}</ol></section>` : ''}
+      <div class="row">
+        <section class="card span-7">${head('Milestones', '里程碑', `${doneCount} of ${allMilestones.length} done`)}
+          ${meter(doneCount, allMilestones.length)}
+          ${nextUp ? `<p class="next-up"><span>Next 下一步</span><b>${esc(nextUp.title)}</b> · ${esc(nextUp.owner || '')} · ${shortDate(nextUp.due)}, ${whenText(daysTo(nextUp.due))}</p>` : ''}
+          <ol class="timeline">${milestones || '<li>No milestones in the database yet.</li>'}</ol></section>
+        <section class="card span-5">${head('Targets', '目標達成', 'Actual against the targets in dashboard_private.targets')}
+          <div class="goals">
+            ${goal('攤位參與', 'Booth players', b.players, boothTarget, 'players')}
+            ${goal('WhatsApp 社群', 'Community members', wa ? wa.value : 0, communityTarget, 'members')}
+            ${goal('完成 80%', `Finished · ${threshold}+ of 21 lessons`, reached, w.active, 'started', 'of those who started')}
+          </div></section>
+      </div>
       <section class="card">
-        ${head('Data caveats', '數據可信度', 'Disclose these before judges find them')}
+        ${head('Before submitting', '數據可信度', 'Disclose these before judges find them')}
         <div class="callouts">
           <div class="callout">${status('bad', 'Claim at risk')}<p><b>Daily habit is not shown.</b> ${w.reached_17_in_2_visits_or_fewer} of ${reached} accounts that reached day ${threshold} did so on two calendar dates or fewer; ${multiDate} visited on 7+ dates. Call it content completion, not habit.</p></div>
           <div class="callout">${status('warn', 'Limitation')}<p><b>Post-tests were mostly immediate.</b> ${s.gap_hours.under_1h} of ${gapTotal} pairs were within an hour, so the gain is short-term self-report. ${s.delayed_diffs.length} delayed pairs: median ${signed(median(s.delayed_diffs) ?? 0)}, p ${pval(delayed.p)}.</p></div>
-          <div class="callout">${status('warn', 'Units')}<p><b>Keep people and activity apart.</b> Report ${r.unique_students} unique students separately from ${w.answers} answers, ${b.games} games and ${s.pre + s.post} surveys; don't add them into one 人次 total.</p></div>
+          <div class="callout">${status('warn', 'Units')}<p><b>人次 is activity, not people.</b> Always quote ${int(participations)} 總參與人次 (${int(w.answers)} answers + ${int(b.games)} games + ${int(surveys)} surveys) next to ${r.unique_students} unique students, and leave sign-ups and WhatsApp members out of it.</p></div>
           <div class="callout">${status('warn', 'Evidence')}<p><b>Community counts need proof.</b> WhatsApp ${wa ? `${wa.value} (${shortDate(wa.as_of)})` : '—'} and Instagram ${ig ? `${ig.value} (${shortDate(ig.as_of)})` : '—'} are manual entries. Attach dated screenshots.</p></div>
           <div class="callout">${status('bad', 'Integrity')}<p><b>Use recorded data only.</b> Booth numbers come from recorded game attempts; remove anything planned around invented data before submitting.</p></div>
         </div>
       </section>
       <div class="row">
-        <section class="card span-7">${head('Plan', '進度', `${doneCount} of ${(d.milestones || []).length} milestones done`)}
-          <ol class="timeline">${milestones || '<li>No milestones in the database yet.</li>'}</ol></section>
-        <section class="card span-5">${head('Build & QA', '開發測試', facts.ci_runs ? `From GitHub, as of ${shortDate(facts.ci_runs.as_of)}` : '')}
+        <section class="card span-12">${head('Build & QA', '開發測試', facts.ci_runs ? `From GitHub, as of ${shortDate(facts.ci_runs.as_of)}` : '')}
           ${facts.ci_runs ? `<div class="stat-grid">
             <div class="stat"><b>${fact('ci_runs')}</b><span>${esc(facts.ci_runs.label)}</span></div>
             <div class="stat"><b>${pct(fact('ci_success'), fact('ci_runs'))}</b><span>Succeeded (${fact('ci_failure') ?? 0} failed, ${fact('ci_cancelled') ?? 0} cancelled)</span></div>
@@ -500,10 +535,11 @@ function drawVisible(view) {
 }
 
 function route(scroll = true) {
-  const name = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
+  const hash = location.hash.slice(1) === 'notes' ? 'progress' : location.hash.slice(1);
+  const name = VIEWS.includes(hash) ? hash : 'overview';
   for (const view of app.querySelectorAll('.view')) view.hidden = view.id !== name;
   for (const tab of app.querySelectorAll('[data-tab]')) {
-    const on = tab.dataset.tab === (name === 'notes' ? 'notes' : 'overview');
+    const on = tab.dataset.tab === (name === 'progress' ? 'progress' : 'overview');
     if (on) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
   }
   const view = document.getElementById(name);
