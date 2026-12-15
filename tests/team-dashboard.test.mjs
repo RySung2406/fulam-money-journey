@@ -87,6 +87,8 @@ test('team_dashboard answers team members only, with aggregates and no UIDs', as
     // The staff UID (digits 3-9 = 3699999) is removed from accounts, booth and surveys.
     // The staff account with a non-UID email is removed by dashboard_private.excluded_emails.
     assert.equal(d.excluded_uids, 2);
+    assert.deepEqual(d.workstreams.map((x) => x.key), ['games', 'booth', 'website', 'database', 'dashboard', 'quality']);
+    assert.ok(d.workstreams.every((x) => ['live', 'doing', 'todo'].includes(x.status) && x.commits > 0));
     assert.equal(d.website.accounts, 3);
     // u3600003 signed up but never confirmed a sign-in.
     assert.equal(d.website.logged_in, 2);
